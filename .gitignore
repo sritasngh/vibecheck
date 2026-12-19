@@ -236,3 +236,6 @@ out/
 # Secrets: real keys only in web/.env.local
 .env*
 !.env.example
+
+# Screening sessions (local JSON store)
+.data/

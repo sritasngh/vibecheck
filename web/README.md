@@ -34,7 +34,18 @@ src/app/api/resume      POST multipart resume → profile
 src/app/api/match       POST { profile } or { candidateId }, streams NDJSON progress + result
 src/app/api/candidates  GET, candidate picker
 src/app/candidate       Candidate copilot UI
+src/lib/screening/   AI screening round (see docs/07-screening.md)
+  plan.ts            JD → mode (build/design/case/interview), challenge, rubric; cached per job
+  session.ts         invited → intro → work → followup → completed
+  interviewer.ts     help assistant + adaptive voice follow-up questions
+  evaluate.ts        rubric scores with evidence → shortlist / maybe / reject
+src/lib/voice/       ElevenLabs TTS (cached) + Scribe STT
+src/app/screening       Recruiter: create invites, list, review + evaluate
+src/app/screen/[id]     Candidate: the timed round
+src/app/api/screening   Screening API
 ```
+
+Screening sessions are stored as JSON in `web/.data/screening/` (gitignored).
 
 ## Sample candidate IDs
 | ID | Profile |

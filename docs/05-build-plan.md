@@ -29,9 +29,9 @@ Two tracks that share one foundation. Each person owns their folders to avoid me
 |---|---|---|
 | R1 | **Top candidates for a job** | `match_candidates_to_job` (`only_applicants` true or false). Make the "last 24h" window relative to the data cut-off (2026-12-15). Can reuse P1's pattern: recall → enrich → deterministic score → LLM rubric. |
 | R2 | **Scenario generator** | One scenario per job (LLM, cached), templated by functional-area family. Everyone applying to a job gets the same scenario. |
-| R3 | **Screening session** | Invite link, 2-hour timer, build brief. Submission: repo link, deployed URL, AI-session transcript. Screening-assistant chat (Divyam) that logs every help request. |
-| R4 | **Voice** | ElevenLabs: TTS intro generated once per job; live follow-up agent, ideally using Divyam as a custom LLM. Creator plan has about 275 min/month, so cap the follow-up at 10–15 minutes. |
-| R5 | **Evaluation and HR shortlist** | Score prototype + chat log + help log + voice transcript. **Benchmark against real recruiter outcomes** from `list_applications`. |
+| R3 | **Screening session** ✅ built (Vandan, `feat/screening`, see [07](07-screening.md)): round type adapts to the role (build / design / case / interview). | Invite link, 2-hour timer, build brief. Submission: repo link, deployed URL, AI-session transcript. Screening-assistant chat (Divyam) that logs every help request. |
+| R4 | **Voice** ✅ built: turn-based (ElevenLabs TTS + Scribe STT, Divyam picks questions). Live agent is a later upgrade. | ElevenLabs: TTS intro generated once per job; live follow-up agent, ideally using Divyam as a custom LLM. Creator plan has about 275 min/month, so cap the follow-up at 10–15 minutes. |
+| R5 | **Evaluation and HR shortlist** ✅ per-session evaluation built; ranked HR list across candidates is still open. | Score prototype + chat log + help log + voice transcript. **Benchmark against real recruiter outcomes** from `list_applications`. |
 
 ### Shared, later
 - **DB** for invites, sessions, applications and scores. Undecided: SQLite/Turso vs Neon Postgres.

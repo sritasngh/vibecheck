@@ -1,0 +1,563 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CandidateView, Deliverable, HelpEntry } from "@/lib/screening/types";
+import { MODE_LABEL } from "@/lib/screening/types";
+import { AnswerRecorder, VoicePlayer } from "./voice";
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Request failed (${res.status})`);
+  return data as T;
+}
+
+function useCountdown(deadline: string | null, skewMs: number) {
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (!deadline) return;
+    const end = Date.parse(deadline);
+    const tick = () => setLeft(Math.max(0, end - (Date.now() + skewMs)));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [deadline, skewMs]);
+  return left;
+}
+
+const fmt = (ms: number) => {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${h ? `${h}:` : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
+
+export function ScreenApp({ id }: { id: string }) {
+  const [view, setView] = useState<CandidateView | null>(null);
+  const [skew, setSkew] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const accept = useCallback((v: CandidateView) => {
+    setView(v);
+    setSkew(Date.parse(v.now) - Date.now());
+    setError(null);
+  }, []);
+
+  useEffect(() => {
+    api<CandidateView>(`/api/screening/${id}`).then(accept, (e) => setError(e.message));
+  }, [id, accept]);
+
+  const run = useCallback(
+    async (fn: () => Promise<CandidateView>) => {
+      setBusy(true);
+      setError(null);
+      try {
+        accept(await fn());
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Something went wrong");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [accept],
+  );
+
+  const left = useCountdown(view?.deadline ?? null, skew);
+
+  if (!view) {
+    return (
+      <main className="mx-auto max-w-2xl px-6 py-24 text-center text-stone-500">
+        {error ?? "Loading your screening round…"}
+      </main>
+    );
+  }
+
+  const { plan } = view;
+  const showTimer = view.status !== "invited" && view.status !== "completed" && left !== null;
+
+  return (
+    <div className="min-h-screen bg-stone-50">
+      <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center gap-4 px-6 py-3">
+          <span className="font-semibold tracking-tight">vibecheck</span>
+          <span className="hidden text-sm text-stone-500 sm:inline">
+            {plan.job.title} · {plan.job.company ?? "Hirist"} · {MODE_LABEL[plan.mode]}
+          </span>
+          <Stepper status={view.status} mode={plan.mode} />
+          {showTimer && (
+            <span
+              className={`ml-auto rounded-full px-3 py-1 font-mono text-sm font-semibold ${
+                left! < 5 * 60_000 ? "bg-red-100 text-red-700" : left! < 15 * 60_000 ? "bg-amber-100 text-amber-800" : "bg-stone-100 text-stone-800"
+              }`}
+              title="Time left in this round"
+            >
+              ⏱ {fmt(left!)}
+            </span>
+          )}
+        </div>
+      </header>
+
+      {error && (
+        <div className="mx-auto mt-4 max-w-3xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>
+      )}
+
+      {view.status === "invited" && (
+        <Welcome view={view} busy={busy} onStart={() => run(() => api(`/api/screening/${id}/start`, { method: "POST" }))} />
+      )}
+
+      {view.status === "intro" && (
+        <Stage title="1 · Introduce yourself" subtitle="Listen to the interviewer, then record a 60–90 second introduction.">
+          <VoicePlayer src={`/api/screening/${id}/voice?cue=intro`} caption={plan.intro_script} />
+          <div className="mt-5">
+            <AnswerRecorder
+              maxSec={120}
+              busy={busy}
+              onSubmit={(form) => run(() => api(`/api/screening/${id}/intro`, { method: "POST", body: form }))}
+            />
+          </div>
+        </Stage>
+      )}
+
+      {view.status === "work" && plan.challenge && (
+        <Workspace id={id} view={view} left={left} onSubmitted={accept} />
+      )}
+
+      {view.status === "followup" && <FollowUp id={id} view={view} busy={busy} run={run} />}
+
+      {view.status === "completed" && (
+        <Stage title="All done 🎉" subtitle="Thanks for your time. Your work and answers have been sent to the hiring team.">
+          <VoicePlayer src={`/api/screening/${id}/voice?cue=closing`} caption="Thank you, that's the end of the round. The team will review everything and get back to you soon." />
+          <p className="mt-6 text-sm text-stone-500">You can close this tab now.</p>
+        </Stage>
+      )}
+    </div>
+  );
+}
+
+function Stepper({ status, mode }: { status: CandidateView["status"]; mode: CandidateView["plan"]["mode"] }) {
+  const steps =
+    mode === "interview"
+      ? [
+          { key: "intro", label: "Intro" },
+          { key: "followup", label: "Interview" },
+        ]
+      : [
+          { key: "intro", label: "Intro" },
+          { key: "work", label: mode === "design" ? "Design" : mode === "case" ? "Case" : "Build" },
+          { key: "followup", label: "Follow-up" },
+        ];
+  const order = ["invited", "intro", "work", "followup", "completed"];
+  const cur = order.indexOf(status);
+  return (
+    <ol className="hidden items-center gap-1 text-xs md:flex">
+      {steps.map((s, i) => {
+        const idx = order.indexOf(s.key);
+        const state = cur > idx ? "done" : cur === idx ? "now" : "next";
+        return (
+          <li key={s.key} className="flex items-center gap-1">
+            {i > 0 && <span className="text-stone-300">→</span>}
+            <span
+              className={`rounded-full px-2 py-0.5 ${
+                state === "now" ? "bg-indigo-600 text-white" : state === "done" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-500"
+              }`}
+            >
+              {state === "done" ? "✓ " : ""}
+              {s.label}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Stage({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  return (
+    <main className="mx-auto max-w-3xl px-6 py-10">
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <p className="mt-1 text-stone-600">{subtitle}</p>
+      <div className="mt-6">{children}</div>
+    </main>
+  );
+}
+
+function Welcome({ view, busy, onStart }: { view: CandidateView; busy: boolean; onStart: () => void }) {
+  const { plan } = view;
+  const [mic, setMic] = useState<"unknown" | "ok" | "blocked">("unknown");
+  const steps =
+    plan.mode === "interview"
+      ? ["A short spoken introduction", `A voice interview of about ${plan.followupTurns} questions`]
+      : [
+          "A short spoken introduction",
+          `${MODE_LABEL[plan.mode]}: a realistic problem from this job. Use any AI tools you like (Claude Code, Codex, Cursor, ChatGPT, Figma AI…)`,
+          "A help assistant if you're stuck (it clarifies, it won't solve it for you; every request is logged)",
+          `A ${plan.followupTurns}-question voice follow-up about your choices`,
+        ];
+  return (
+    <main className="mx-auto max-w-3xl px-6 py-12">
+      <div className="text-sm font-medium text-indigo-700">Screening round · {plan.job.company ?? "Hirist"}</div>
+      <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+        Hi {view.candidate.name.split(" ")[0] || "there"}, welcome to your {MODE_LABEL[plan.mode].toLowerCase()}
+      </h1>
+      <p className="mt-2 text-lg text-stone-600">
+        {plan.job.title}. {plan.role_summary}
+      </p>
+
+      <div className="mt-8 rounded-2xl border border-stone-200 bg-white p-6">
+        <div className="flex items-baseline justify-between">
+          <h2 className="font-semibold">How it works</h2>
+          <span className="rounded-full bg-stone-100 px-3 py-1 text-sm font-medium">⏱ {plan.durationMin} minutes</span>
+        </div>
+        <ol className="mt-4 space-y-3">
+          {steps.map((s, i) => (
+            <li key={i} className="flex gap-3 text-stone-700">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-semibold text-indigo-700">
+                {i + 1}
+              </span>
+              {s}
+            </li>
+          ))}
+        </ol>
+        <p className="mt-5 text-sm text-stone-500">
+          The timer starts when you press Start and keeps running if you close the tab. Your audio is transcribed and not stored.
+        </p>
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center gap-4">
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+              s.getTracks().forEach((t) => t.stop());
+              setMic("ok");
+            } catch {
+              setMic("blocked");
+            }
+          }}
+          className="rounded-full border border-stone-300 bg-white px-5 py-2.5 font-medium hover:border-stone-500"
+        >
+          {mic === "ok" ? "✓ Microphone works" : mic === "blocked" ? "Mic blocked: you can type instead" : "🎙 Test microphone"}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onStart}
+          className="rounded-full bg-indigo-600 px-7 py-2.5 font-semibold text-white shadow hover:bg-indigo-700 disabled:opacity-50"
+        >
+          {busy ? "Starting…" : "Start the round"}
+        </button>
+      </div>
+    </main>
+  );
+}
+
+// ------------------------------------------------------------------ workspace
+
+function Workspace({
+  id,
+  view,
+  left,
+  onSubmitted,
+}: {
+  id: string;
+  view: CandidateView;
+  left: number | null;
+  onSubmitted: (v: CandidateView) => void;
+}) {
+  const challenge = view.plan.challenge!;
+  const draftKey = `vibecheck:${id}:draft`;
+  const [fields, setFields] = useState<Record<string, string>>(() => {
+    const server = view.submission?.fields ?? {};
+    if (typeof window === "undefined") return server;
+    try {
+      return { ...server, ...JSON.parse(localStorage.getItem(draftKey) ?? "{}") };
+    } catch {
+      return server;
+    }
+  });
+  const [saved, setSaved] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const fieldsRef = useRef(fields);
+  const autoFired = useRef(false);
+
+  // Local draft on every change; server draft every 30s.
+  useEffect(() => {
+    fieldsRef.current = fields;
+    localStorage.setItem(draftKey, JSON.stringify(fields));
+  }, [fields, draftKey]);
+  useEffect(() => {
+    const t = setInterval(() => {
+      fetch(`/api/screening/${id}/work`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ fields: fieldsRef.current, final: false }),
+      })
+        .then((r) => r.ok && setSaved(new Date().toLocaleTimeString()))
+        .catch(() => {});
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [id]);
+
+  const submit = useCallback(
+    async (auto: boolean) => {
+      setSubmitting(true);
+      setErr(null);
+      try {
+        const v = await api<CandidateView>(`/api/screening/${id}/work`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ fields: fieldsRef.current, final: true, auto }),
+        });
+        localStorage.removeItem(draftKey);
+        onSubmitted(v);
+      } catch (e) {
+        setErr(e instanceof Error ? e.message : "Submit failed");
+        setSubmitting(false);
+      }
+    },
+    [id, draftKey, onSubmitted],
+  );
+
+  // Time's up → submit whatever is there.
+  useEffect(() => {
+    if (left === 0 && !autoFired.current) {
+      autoFired.current = true;
+      void submit(true);
+    }
+  }, [left, submit]);
+
+  const missing = challenge.deliverables.filter((d) => d.required && !fields[d.key]?.trim());
+
+  return (
+    <main className="mx-auto grid max-w-7xl gap-6 px-6 py-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_340px]">
+      <section className="rounded-2xl border border-stone-200 bg-white p-6 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
+        <div className="text-xs font-medium uppercase tracking-wide text-indigo-700">{MODE_LABEL[view.plan.mode]}</div>
+        <h1 className="mt-1 text-xl font-semibold">{challenge.title}</h1>
+        <div className="mt-3 space-y-3 whitespace-pre-line text-[15px] leading-relaxed text-stone-700">{challenge.scenario}</div>
+        <h2 className="mt-6 font-semibold">Your tasks</h2>
+        <ol className="mt-2 list-decimal space-y-2 pl-5 text-[15px] text-stone-700">
+          {challenge.tasks.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ol>
+        {challenge.constraints.length > 0 && (
+          <>
+            <h2 className="mt-6 font-semibold">Scope & rules</h2>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-stone-600">
+              {challenge.constraints.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+              <li>Any AI tools are allowed. Tell us how you used them; that&apos;s part of what we look at.</li>
+            </ul>
+          </>
+        )}
+        {challenge.stretch.length > 0 && (
+          <>
+            <h2 className="mt-6 font-semibold text-stone-500">Stretch (optional)</h2>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-stone-500">
+              {challenge.stretch.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+
+      <section className="rounded-2xl border border-stone-200 bg-white p-6 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
+        <h2 className="font-semibold">Your submission</h2>
+        <p className="mt-1 text-sm text-stone-500">Saved in this browser as you type{saved ? ` · synced ${saved}` : ""}.</p>
+        <div className="mt-4 space-y-4">
+          {challenge.deliverables.map((d) => (
+            <DeliverableField
+              key={d.key}
+              d={d}
+              value={fields[d.key] ?? ""}
+              onChange={(v) => setFields((f) => ({ ...f, [d.key]: v }))}
+            />
+          ))}
+        </div>
+        {err && <p className="mt-3 text-sm text-red-700">{err}</p>}
+        <button
+          type="button"
+          disabled={submitting || missing.length > 0}
+          onClick={() => {
+            if (confirm("Submit your work? You can't edit it afterwards; the voice follow-up starts next.")) void submit(false);
+          }}
+          className="mt-6 w-full rounded-full bg-indigo-600 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+        >
+          {submitting ? "Submitting… preparing your follow-up questions" : "Submit & start voice follow-up"}
+        </button>
+        {missing.length > 0 && (
+          <p className="mt-2 text-center text-xs text-stone-500">Required: {missing.map((d) => d.label).join(", ")}</p>
+        )}
+      </section>
+
+      <Assistant id={id} initial={view.help} />
+    </main>
+  );
+}
+
+function DeliverableField({ d, value, onChange }: { d: Deliverable; value: string; onChange: (v: string) => void }) {
+  const cls = "mt-1 w-full rounded-xl border border-stone-300 p-3 text-[15px] outline-none focus:border-indigo-500";
+  return (
+    <label className="block">
+      <span className="text-sm font-medium">
+        {d.label} {d.required ? <span className="text-red-600">*</span> : <span className="font-normal text-stone-400">(optional)</span>}
+      </span>
+      {d.kind === "longtext" ? (
+        <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={7} placeholder={d.hint} className={cls} />
+      ) : (
+        <input
+          type={d.kind === "url" ? "url" : "text"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={d.hint}
+          className={cls}
+        />
+      )}
+    </label>
+  );
+}
+
+function Assistant({ id, initial }: { id: string; initial: HelpEntry[] }) {
+  const [log, setLog] = useState<HelpEntry[]>(initial);
+  const [msg, setMsg] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [log, pending]);
+
+  async function send() {
+    const text = msg.trim();
+    if (!text || pending) return;
+    setMsg("");
+    setPending(text);
+    setErr(null);
+    try {
+      const { entry } = await api<{ entry: HelpEntry }>(`/api/screening/${id}/assist`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: text }),
+      });
+      setLog((l) => [...l, entry]);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Assistant unavailable");
+      setMsg(text);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  return (
+    <aside className="flex flex-col rounded-2xl border border-stone-200 bg-white lg:h-[calc(100vh-110px)]">
+      <div className="border-b border-stone-100 p-4">
+        <h2 className="font-semibold">Stuck? Ask the assistant</h2>
+        <p className="mt-0.5 text-xs text-stone-500">Clarifies scope, concepts and setup issues. Won&apos;t do the challenge for you. Logged for the recruiter.</p>
+      </div>
+      <div className="min-h-48 flex-1 space-y-3 overflow-y-auto p-4 text-sm">
+        {log.length === 0 && !pending && <p className="text-stone-400">No questions yet.</p>}
+        {log.map((h, i) => (
+          <div key={i} className="space-y-2">
+            <div className="ml-6 rounded-xl bg-indigo-600 px-3 py-2 text-white">{h.question}</div>
+            <div className={`mr-6 rounded-xl px-3 py-2 ${h.refused ? "bg-amber-50 text-amber-900" : "bg-stone-100 text-stone-800"}`}>
+              {h.reply}
+            </div>
+          </div>
+        ))}
+        {pending && (
+          <div className="space-y-2">
+            <div className="ml-6 rounded-xl bg-indigo-600 px-3 py-2 text-white">{pending}</div>
+            <div className="mr-6 animate-pulse rounded-xl bg-stone-100 px-3 py-2 text-stone-400">Thinking…</div>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+      {err && <p className="px-4 text-xs text-red-700">{err}</p>}
+      <form
+        className="flex gap-2 border-t border-stone-100 p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <input
+          value={msg}
+          onChange={(e) => setMsg(e.target.value)}
+          maxLength={2000}
+          placeholder="e.g. Is auth in scope?"
+          className="min-w-0 flex-1 rounded-full border border-stone-300 px-4 py-2 text-sm outline-none focus:border-indigo-500"
+        />
+        <button type="submit" disabled={!msg.trim() || !!pending} className="rounded-full bg-stone-900 px-4 text-sm text-white disabled:opacity-40">
+          Ask
+        </button>
+      </form>
+    </aside>
+  );
+}
+
+// ------------------------------------------------------------------ follow-up
+
+function FollowUp({
+  id,
+  view,
+  busy,
+  run,
+}: {
+  id: string;
+  view: CandidateView;
+  busy: boolean;
+  run: (fn: () => Promise<CandidateView>) => Promise<void>;
+}) {
+  const idx = view.followup.findIndex((t) => t.answer === null);
+  const isInterview = view.plan.mode === "interview";
+  const total = view.plan.followupTurns;
+  const answered = view.followup.filter((t) => t.answer !== null);
+
+  return (
+    <Stage
+      title={isInterview ? "2 · Voice interview" : "3 · Voice follow-up"}
+      subtitle={
+        isInterview
+          ? "Answer out loud, like a normal conversation. Concrete examples beat polished phrasing."
+          : "A few questions about the choices you made. Talk it through like you would with a teammate."
+      }
+    >
+      {idx === -1 ? (
+        <div className="rounded-2xl border border-stone-200 bg-white p-5 text-stone-600">Preparing the next question…</div>
+      ) : (
+        <>
+          <div className="mb-3 text-sm font-medium text-stone-500">
+            Question {idx + 1} of up to {total}
+          </div>
+          <VoicePlayer key={idx} src={`/api/screening/${id}/voice?cue=q${idx}`} caption={view.followup[idx].question} />
+          <div className="mt-5">
+            <AnswerRecorder
+              key={`rec-${idx}`}
+              maxSec={180}
+              busy={busy}
+              busyLabel="Transcribing and thinking of the next question…"
+              onSubmit={(form) => run(() => api(`/api/screening/${id}/answer`, { method: "POST", body: form }))}
+            />
+          </div>
+        </>
+      )}
+      {answered.length > 0 && (
+        <details className="mt-8 text-sm text-stone-500">
+          <summary className="cursor-pointer">Your earlier answers ({answered.length})</summary>
+          <ol className="mt-3 space-y-3">
+            {answered.map((t, i) => (
+              <li key={i}>
+                <div className="font-medium text-stone-700">{t.question}</div>
+                <div className="mt-1">{t.answer}</div>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </Stage>
+  );
+}
