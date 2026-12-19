@@ -56,8 +56,8 @@ void main() {
 
   // Sphere radius breathes a touch; the rim wobbles with the voice.
   float ang = atan(p.y, p.x);
-  float wob = (sin(ang * 3.0 + u_time * 2.3) * 0.5 + sin(ang * 5.0 - u_time * 1.9) * 0.3) * u_level * 0.018;
-  float R = 0.9 + 0.006 * sin(u_time * 0.8) + u_level * 0.02 + wob;
+  float wob = (sin(ang * 3.0 + u_time * 2.3) * 0.5 + sin(ang * 5.0 - u_time * 1.9) * 0.3) * u_level * 0.005;
+  float R = 0.9 + 0.004 * sin(u_time * 0.8) + u_level * 0.008 + wob;
   float r = length(p);
   float alpha = smoothstep(R, R - 1.5 * px, r);
   if (alpha <= 0.0) { gl_FragColor = vec4(0.0); return; }
@@ -70,7 +70,7 @@ void main() {
   float t = u_time;
   vec3 sp = rotY(t * 0.07) * rotX(t * 0.05) * (n * 0.85 + vec3(u_seed));
   vec3 w1 = vec3(fbm(sp + vec3(0.0, 0.0, t * 0.10)), fbm(sp + vec3(5.2, 1.3, -t * 0.08)), fbm(sp + vec3(2.1, 7.7, t * 0.06)));
-  float warp = 1.25 + u_level * 1.2;
+  float warp = 1.25 + u_level * 0.35;
   vec3 w2 = vec3(fbm(sp + warp * w1 + vec3(1.7, 9.2, t * 0.12)), fbm(sp + warp * w1 + vec3(8.3, 2.8, -t * 0.1)), 0.0);
   float f = fbm(sp + warp * vec3(w2.xy, w1.z));
   float g = fbm(sp * 1.7 - vec3(t * 0.09) + 3.0 * w2.x);
@@ -95,7 +95,7 @@ void main() {
   float diff = clamp(dot(n, L), 0.0, 1.0);
   float shadow = smoothstep(-0.2, 0.9, dot(q, normalize(vec2(0.7, 0.75))));   // upper-right darkness
   col *= (0.28 + 1.0 * diff) * (1.0 - 0.66 * shadow);
-  col *= 1.0 + u_level * 0.55;                                                  // voice brightens
+  col *= 1.0 + u_level * 0.22;                                                  // voice brightens
 
   vec3 V = vec3(0.0, 0.0, 1.0);
   vec3 H = normalize(L + V);
@@ -106,8 +106,8 @@ void main() {
   col += fres * lilac * 0.75 * smoothstep(0.6, -0.8, q.x + q.y);              // cool rim on the lit side
   col *= 1.0 - 0.35 * fres * shadow;                                            // rim falls off into shadow
 
-  // Film grain, re-rolled each frame.
-  float grain = hash(vec3(gl_FragCoord.xy, floor(u_time * 24.0))) - 0.5;
+  // Film grain.
+  float grain = hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5;   // static grain: no shimmer
   col += grain * 0.085;
 
   col = pow(max(col, 0.0), vec3(0.95));

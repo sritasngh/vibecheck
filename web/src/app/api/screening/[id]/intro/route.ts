@@ -8,7 +8,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/screening/[
   const { id } = await ctx.params;
   try {
     const answer = await readAnswer(request);
-    await recordIntro(id, { transcript: answer.text, inputMode: answer.inputMode, sec: answer.sec });
+    await recordIntro(id, answer);
     return viewResponse(await acknowledgeIntro(id));
   } catch (err) {
     return errorResponse(err, "intro failed");

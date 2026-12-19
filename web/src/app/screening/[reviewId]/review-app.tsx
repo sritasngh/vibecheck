@@ -103,9 +103,37 @@ export function ReviewApp({ reviewId }: { reviewId: string }) {
               <span className="text-4xl font-semibold">{ev.overall}</span>
               <span className="text-stone-400">/ 100</span>
               <span className={`rounded-full px-3 py-1 text-sm font-semibold ${REC_STYLE[ev.recommendation]}`}>{ev.recommendation}</span>
+              {ev.confidence && <span className="rounded-full bg-stone-100 px-3 py-1 text-sm">confidence: {ev.confidence}</span>}
               <span className="rounded-full bg-stone-100 px-3 py-1 text-sm">help dependence: {ev.help_dependence}</span>
             </div>
+            {ev.recommendationReason && <p className="text-sm text-stone-500">Why: {ev.recommendationReason}</p>}
             <p className="text-stone-800">{ev.headline}</p>
+            {ev.red_flags && ev.red_flags.length > 0 && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+                <b>Red flags:</b>
+                <ul className="mt-1 list-disc pl-5">
+                  {ev.red_flags.map((f, i) => (
+                    <li key={i}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {ev.signals && (
+              <div className="flex flex-wrap gap-2 text-xs text-stone-600">
+                <span className="rounded-full bg-stone-100 px-2.5 py-1">answers {ev.signals.answers - ev.signals.noAnswers}/{ev.signals.answers}</span>
+                <span className={`rounded-full px-2.5 py-1 ${ev.signals.noAnswers ? "bg-amber-100 text-amber-900" : "bg-stone-100"}`}>
+                  silent / skipped: {ev.signals.noAnswers}
+                </span>
+                <span className="rounded-full bg-stone-100 px-2.5 py-1">median start: {ev.signals.medianLatencySec ?? "–"}s</span>
+                <span className={`rounded-full px-2.5 py-1 ${ev.signals.slowStarts >= 2 ? "bg-amber-100 text-amber-900" : "bg-stone-100"}`}>
+                  slow starts (&gt;8s): {ev.signals.slowStarts}
+                </span>
+                <span className="rounded-full bg-stone-100 px-2.5 py-1">typed: {ev.signals.typedAnswers}</span>
+                <span className="rounded-full bg-stone-100 px-2.5 py-1">
+                  help: {ev.signals.helpTotal} ({ev.signals.helpSolutionRequests} asked for the solution)
+                </span>
+              </div>
+            )}
             <table className="w-full text-sm">
               <tbody>
                 {ev.rubric.map((r, i) => (
@@ -214,11 +242,25 @@ export function ReviewApp({ reviewId }: { reviewId: string }) {
             {s.followup.map((t, i) => (
               <li key={i}>
                 <div className="font-medium">
-                  Q{i + 1}. {t.question}
+                  Q{i + 1}.{" "}
+                  {t.kind && (
+                    <span
+                      className={`mr-1 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                        t.kind === "counter" || t.kind === "constraint_change" ? "bg-violet-100 text-violet-800" : "bg-stone-100 text-stone-600"
+                      }`}
+                    >
+                      {t.kind.replace("_", " ")}
+                    </span>
+                  )}
+                  {t.question}
                 </div>
                 <div className="mt-1 whitespace-pre-line text-stone-700">{t.answer ?? <span className="text-stone-400">awaiting answer</span>}</div>
                 {t.answer && (
-                  <div className="mt-0.5 text-xs text-stone-400">{t.inputMode === "voice" ? `spoken · ${t.answerSec ?? "?"}s` : "typed"}</div>
+                  <div className={`mt-0.5 text-xs ${t.noAnswer ? "font-medium text-amber-700" : "text-stone-400"}`}>
+                    {t.noAnswer
+                      ? `silent for ${t.latencySec ?? "?"}s: moved on`
+                      : `${t.inputMode === "voice" ? `spoken · ${t.answerSec ?? "?"}s` : "typed"}${t.latencySec != null ? ` · started after ${t.latencySec}s` : ""}`}
+                  </div>
                 )}
               </li>
             ))}
@@ -230,7 +272,7 @@ export function ReviewApp({ reviewId }: { reviewId: string }) {
         <p className="text-sm text-stone-600">
           <b>Why {MODE_LABEL[plan.mode].toLowerCase()}:</b> {plan.mode_reason}
         </p>
-        <h3 className="mt-4 text-sm font-semibold">Rubric (hidden from candidate)</h3>
+        <h3 className="mt-4 text-sm font-semibold">Rubric (fixed weights, hidden from candidate)</h3>
         <ul className="mt-1 space-y-1 text-sm text-stone-600">
           {plan.rubric.map((r, i) => (
             <li key={i}>

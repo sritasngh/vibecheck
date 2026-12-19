@@ -27,11 +27,41 @@ export const MODE_DURATION_MIN: Record<ScreenMode, number> = {
 
 /** Voice follow-up questions after the work (interview mode: the whole interview). */
 export const MODE_FOLLOWUP_TURNS: Record<ScreenMode, number> = {
-  build: 4,
-  design: 4,
-  case: 4,
-  interview: 7,
+  build: 6,
+  design: 6,
+  case: 6,
+  interview: 8,
 };
+
+/** If the candidate hasn't started speaking this long after a question, we move on (and flag it). */
+export const NO_START_SEC = 15;
+
+/**
+ * Fixed rubric, so every candidate (and every job) is scored on the same scale.
+ * Anyone can ship a prototype with AI tools now, so the build itself weighs
+ * little: thinking, decisions and how they handle pushback weigh most.
+ */
+export const CRITERIA = {
+  approach: { label: "Problem framing & approach", desc: "Understood the real problem, scoped it, chose a sensible plan before building" },
+  decisions: { label: "Decisions & trade-offs", desc: "Made explicit choices, knows the alternatives and why they rejected them, honest about costs" },
+  counter: { label: "Handling counter-questions", desc: "Under pushback: defends with reasons, adapts when the challenge is right, admits gaps without bluffing" },
+  depth: { label: "Depth of thinking", desc: "First principles, edge cases, failure modes, scale; reasons beyond the happy path" },
+  ai: { label: "AI collaboration & verification", desc: "Directed AI tools deliberately, verified output, caught where the AI was wrong" },
+  execution: { label: "Execution", desc: "The submitted work exists, runs or is coherent, and matches what they describe" },
+  experience: { label: "Relevant experience & impact", desc: "Concrete, owned examples with outcomes and numbers, not team-level generalities" },
+  communication: { label: "Communication", desc: "Clear, structured, concise; adapts explanation to the listener" },
+} as const;
+export type CriterionKey = keyof typeof CRITERIA;
+
+export const MODE_WEIGHTS: Record<ScreenMode, Partial<Record<CriterionKey, number>>> = {
+  build: { approach: 20, decisions: 25, counter: 20, depth: 15, ai: 10, execution: 10 },
+  design: { approach: 20, decisions: 25, counter: 20, depth: 15, ai: 10, execution: 10 },
+  case: { approach: 25, decisions: 25, counter: 20, depth: 15, ai: 5, execution: 10 },
+  interview: { experience: 25, decisions: 25, counter: 20, depth: 20, communication: 10 },
+};
+
+export const QUESTION_KINDS = ["approach", "decision", "counter", "constraint_change", "ai_usage", "experience", "reflection"] as const;
+export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
 export const DeliverableSchema = z.object({
   key: z.string().describe("snake_case id, e.g. repo_url"),
@@ -52,12 +82,24 @@ export const ChallengeSchema = z.object({
 });
 export type Challenge = z.infer<typeof ChallengeSchema>;
 
-export const RubricItemSchema = z.object({
-  criterion: z.string(),
-  weight: z.number().describe("percent; all weights sum to 100"),
-  look_for: z.string(),
+export interface RubricItem {
+  key: CriterionKey;
+  criterion: string;
+  weight: number;
+  look_for: string;
+}
+
+/** JD-specific "what good looks like" for each fixed criterion (weights stay fixed in code). */
+export const RubricFocusSchema = z.object({
+  approach: z.string(),
+  decisions: z.string(),
+  counter: z.string().describe("which of their likely decisions to push back on, and what a strong defence sounds like"),
+  depth: z.string(),
+  ai: z.string(),
+  execution: z.string(),
+  experience: z.string(),
+  communication: z.string(),
 });
-export type RubricItem = z.infer<typeof RubricItemSchema>;
 
 /** What the LLM generates from the JD. */
 export const PlanDraftSchema = z.object({
@@ -71,7 +113,7 @@ export const PlanDraftSchema = z.object({
   question_bank: z
     .array(z.string())
     .describe("interview mode: 8 role-specific questions; other modes: 4 follow-up angles about the submitted work"),
-  rubric: z.array(RubricItemSchema),
+  rubric_focus: RubricFocusSchema.describe("one line per criterion: what a strong candidate shows for THIS job"),
   assistant_boundaries: z
     .string()
     .describe("what the help assistant may and may not do for this challenge (no solving it for them)"),
@@ -92,6 +134,7 @@ export interface ScreeningJob {
 }
 
 export interface ScreeningPlan extends PlanDraft {
+  rubric: RubricItem[];
   job: Omit<ScreeningJob, "description">;
   durationMin: number;
   followupTurns: number;
@@ -110,18 +153,41 @@ export interface HelpEntry {
 
 export interface VoiceTurn {
   question: string;
+  kind?: QuestionKind;
   answer: string | null;
   askedAt: string;
   answeredAt: string | null;
-  inputMode: "voice" | "text" | null;
+  inputMode: "voice" | "text" | "none" | null;
   answerSec: number | null;
+  /** Seconds from the end of the question to the first word. */
+  latencySec?: number | null;
+  /** Candidate stayed silent past NO_START_SEC; we moved on. */
+  noAnswer?: boolean;
+}
+
+export interface SessionSignals {
+  workMinutes: number | null;
+  late: boolean;
+  autoSubmitted: boolean;
+  helpTotal: number;
+  helpSolutionRequests: number;
+  answers: number;
+  noAnswers: number;
+  typedAnswers: number;
+  medianLatencySec: number | null;
+  slowStarts: number; // answers that started after 8s
 }
 
 export interface Evaluation {
-  overall: number; // 0-100
+  overall: number; // 0-100, weighted from the fixed rubric
   recommendation: "shortlist" | "maybe" | "reject";
+  recommendationReason: string;
+  confidence: "low" | "medium" | "high";
   headline: string;
-  rubric: { criterion: string; weight: number; score: number; evidence: string }[];
+  rubric: { key?: string; criterion: string; weight: number; score: number; evidence: string }[];
+  red_flags?: string[];
+  critical_red_flag?: boolean;
+  signals?: SessionSignals;
   strengths: string[];
   concerns: string[];
   ai_collaboration: string;
@@ -139,7 +205,14 @@ export interface ScreeningSession {
   status: SessionStatus;
   startedAt: string | null;
   deadline: string | null;
-  intro: { transcript: string; inputMode: "voice" | "text"; sec: number | null; at: string; ack?: string } | null;
+  intro: {
+    transcript: string;
+    inputMode: "voice" | "text" | "none";
+    sec: number | null;
+    at: string;
+    ack?: string;
+    latencySec?: number | null;
+  } | null;
   workStartedAt: string | null;
   submission: { fields: Record<string, string>; at: string; late: boolean; autoSubmitted: boolean } | null;
   help: HelpEntry[];
@@ -162,7 +235,7 @@ export interface InboxItem {
 
 /** What the candidate's browser is allowed to see. */
 export type CandidateView = Omit<ScreeningSession, "reviewId" | "evaluation" | "plan"> & {
-  plan: Omit<ScreeningPlan, "rubric" | "question_bank" | "assistant_boundaries" | "mode_reason">;
+  plan: Omit<ScreeningPlan, "rubric" | "rubric_focus" | "question_bank" | "assistant_boundaries" | "mode_reason">;
   now: string;
 };
 
@@ -170,6 +243,6 @@ export function toCandidateView(s: ScreeningSession): CandidateView {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { reviewId, evaluation, plan, ...rest } = s;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { rubric, question_bank, assistant_boundaries, mode_reason, ...safePlan } = plan;
+  const { rubric, rubric_focus, question_bank, assistant_boundaries, mode_reason, ...safePlan } = plan;
   return { ...rest, plan: safePlan, now: new Date().toISOString() };
 }

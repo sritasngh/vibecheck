@@ -3,8 +3,12 @@ import { cacheGet, cacheSet } from "@/lib/cache";
 import { runSql } from "@/lib/hirist/api";
 import { jsonCompletion } from "@/lib/llm/divyam";
 import {
+  CRITERIA,
+  type CriterionKey,
   type Deliverable,
   MODE_DURATION_MIN,
+  MODE_WEIGHTS,
+  type RubricItem,
   MODE_FOLLOWUP_TURNS,
   PlanDraftSchema,
   type ScreenMode,
@@ -86,9 +90,9 @@ Challenge rules (build/design/case):
 
 question_bank:
 - interview mode: 8 questions that probe real competence for this role: situational ("tell me about a time"), role scenarios with numbers, how they would approach the first 90 days, a curveball. Ordered from warm-up to hardest.
-- other modes: 4 follow-up angles to probe after they submit. They MUST cover: (1) their overall approach and the key trade-off, (2) how they used AI tools and what the AI got wrong, plus what breaks at scale / what they'd do with another week.
+- other modes: 6 follow-up angles to probe after they submit: (1) their overall approach, (2) a key decision and the alternatives, (3) a counter-question that pushes back on a likely choice, (4) a changed constraint ("now traffic is 100x" / "the client cuts the budget in half"), (5) how they used AI tools and what the AI got wrong, (6) what they'd do differently.
 
-rubric: 4-6 criteria whose weights sum to 100. Always include one about how well they used AI (direction, verification, not blind copy-paste), except in interview mode, where you replace it with communication.
+rubric_focus: the rubric criteria and weights are FIXED by us (thinking and decisions matter most; anyone can build a prototype with AI tools, so the build itself weighs little). For each criterion write one concrete line on what a strong candidate shows for THIS job. For "counter", name the decisions you expect them to make that are worth pushing back on. Fill every key (write "n/a" for keys irrelevant to the mode).
 
 intro_script: warm, professional, spoken aloud by a voice agent. Greet, name the role and company, say how the round works in one sentence (for interview mode: it's a short voice conversation), then ask them to introduce themselves in 60-90 seconds. Under 70 words. No markdown, no emojis.
 
@@ -117,7 +121,7 @@ export async function getScreeningPlan(
   jobId: number,
   opts: { mode?: ScreenMode; fresh?: boolean } = {},
 ): Promise<ScreeningPlan> {
-  const cacheKey = `v2:${jobId}:${opts.mode ?? "auto"}`;
+  const cacheKey = `v3:${jobId}:${opts.mode ?? "auto"}`;
   if (!opts.fresh) {
     const hit = await cacheGet<ScreeningPlan>("screen-plan", cacheKey);
     if (hit) return hit;
@@ -134,8 +138,15 @@ export async function getScreeningPlan(
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { description, ...jobMeta } = job;
   if (data.challenge) data.challenge.deliverables = normalizeDeliverables(data.challenge.deliverables, opts.mode ?? data.mode);
+  const rubric: RubricItem[] = (Object.entries(MODE_WEIGHTS[mode]) as [CriterionKey, number][]).map(([key, weight]) => ({
+    key,
+    criterion: CRITERIA[key].label,
+    weight,
+    look_for: `${CRITERIA[key].desc}. For this job: ${data.rubric_focus[key] ?? ""}`.trim(),
+  }));
   const plan: ScreeningPlan = {
     ...data,
+    rubric,
     mode,
     challenge: mode === "interview" ? null : data.challenge,
     job: jobMeta,

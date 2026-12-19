@@ -2,84 +2,189 @@ import "server-only";
 import { z } from "zod";
 import { jsonCompletion } from "@/lib/llm/divyam";
 import { digestFromSubmission, formatDigest } from "./repo";
-import type { Evaluation, ScreeningSession } from "./types";
-import { MODE_LABEL } from "./types";
+import type { Evaluation, ScreeningSession, SessionSignals } from "./types";
+import { CRITERIA, MODE_LABEL, MODE_WEIGHTS } from "./types";
 
-const EvalSchema = z.object({
-  rubric: z.array(
+/**
+ * Precise, comparable scoring:
+ * - fixed rubric and weights per mode (thinking, decisions and counter-question handling weigh most)
+ * - the LLM scores each criterion 0-10 against behavioural anchors, with quoted evidence
+ * - measured signals (latency, silences, help use, timing) are computed here, not guessed
+ * - the overall score and the shortlist decision are computed in code from fixed thresholds
+ */
+
+const SHORTLIST_AT = 70;
+const REJECT_BELOW = 50;
+const SLOW_START_SEC = 8;
+
+const ScoreSchema = z.object({
+  scores: z.array(
     z.object({
-      criterion: z.string(),
-      weight: z.number(),
-      score: z.number().describe("0-10"),
-      evidence: z.string().describe("specific, quotable evidence from the session; say 'no evidence' if none"),
+      key: z.string(),
+      score: z.number().describe("0-10, using the anchors"),
+      evidence: z.string().describe("quote or cite specific answers (Q3, A5, intro, submission). 'no evidence' if none"),
     }),
   ),
-  recommendation: z.enum(["shortlist", "maybe", "reject"]),
-  headline: z.string().describe("one sentence for HR"),
-  strengths: z.array(z.string()).describe("2-4"),
-  concerns: z.array(z.string()).describe("0-4"),
-  ai_collaboration: z.string().describe("how they directed and verified AI tools, from their notes/log and answers"),
+  headline: z.string().describe("one sentence for HR: who this person is as a candidate"),
+  strengths: z.array(z.string()).describe("2-4, each tied to evidence"),
+  concerns: z.array(z.string()).describe("0-4, each tied to evidence"),
+  red_flags: z
+    .array(z.string())
+    .describe("serious issues only: can't explain own submission, contradicts it, bluffing, submitted someone else's work, repeated silences suggesting look-ups"),
+  critical_red_flag: z.boolean().describe("true only if a red flag alone should block shortlisting (e.g. work isn't theirs)"),
+  ai_collaboration: z.string(),
   help_dependence: z.enum(["low", "medium", "high"]),
-  ownership_check: z
-    .string()
-    .describe("did the voice answers show they understand their own submission? cite answers"),
+  ownership_check: z.string().describe("did the voice answers show they understand their own work? cite answers"),
 });
 
-function minutesBetween(a: string | null, b: string | null): number | null {
-  if (!a || !b) return null;
-  return Math.round((Date.parse(b) - Date.parse(a)) / 60_000);
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const a = [...xs].sort((x, y) => x - y);
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : Math.round(((a[m - 1] + a[m]) / 2) * 10) / 10;
+};
+
+export function computeSignals(s: ScreeningSession): SessionSignals {
+  const answered = s.followup.filter((t) => t.answer !== null);
+  const latencies = answered.filter((t) => !t.noAnswer && t.latencySec != null).map((t) => t.latencySec as number);
+  return {
+    workMinutes:
+      s.workStartedAt && s.submission ? Math.round((Date.parse(s.submission.at) - Date.parse(s.workStartedAt)) / 60_000) : null,
+    late: s.submission?.late ?? false,
+    autoSubmitted: s.submission?.autoSubmitted ?? false,
+    helpTotal: s.help.length,
+    helpSolutionRequests: s.help.filter((h) => h.category === "solution_request").length,
+    answers: answered.length,
+    noAnswers: answered.filter((t) => t.noAnswer).length,
+    typedAnswers: answered.filter((t) => t.inputMode === "text").length,
+    medianLatencySec: median(latencies),
+    slowStarts: latencies.filter((l) => l > SLOW_START_SEC).length,
+  };
+}
+
+function confidenceFor(sig: SessionSignals, s: ScreeningSession): Evaluation["confidence"] {
+  const spoken = sig.answers - sig.noAnswers;
+  const hasWork = s.plan.mode === "interview" || Boolean(s.submission);
+  if (spoken >= Math.max(4, s.plan.followupTurns - 1) && hasWork) return "high";
+  if (spoken >= 3) return "medium";
+  return "low";
 }
 
 export async function evaluateSession(s: ScreeningSession): Promise<Evaluation> {
+  const weights = MODE_WEIGHTS[s.plan.mode];
+  const keys = Object.keys(weights) as (keyof typeof CRITERIA)[];
+  const focus = new Map(s.plan.rubric.map((r) => [r.key ?? r.criterion, r.look_for]));
   const repo = s.submission ? await digestFromSubmission(s.submission.fields) : null;
-  const helpByCat = s.help.reduce<Record<string, number>>((acc, h) => {
-    acc[h.category] = (acc[h.category] ?? 0) + 1;
-    return acc;
-  }, {});
+  const sig = computeSignals(s);
 
   const { data } = await jsonCompletion({
-    schema: EvalSchema,
-    schemaName: "screening_evaluation",
+    schema: ScoreSchema,
+    schemaName: "screening_scores",
     maxTokens: 3000,
-    system: `You are the hiring panel's evaluator. Score one candidate's screening round against the rubric, using only evidence from the session. Be fair, specific and calibrated:
-- 8-10: clearly strong, would impress a senior interviewer. 5-7: competent with gaps. 0-4: weak or no evidence.
-- AI use is allowed and expected. Reward directing AI well, verifying output and explaining choices. Penalise only blind copy-paste that the candidate can't explain in the voice answers.
-- Help requests: clarifications are healthy. Many solution_request or debugging-the-basics requests indicate dependence.
-- There are no written notes: evidence for approach, trade-offs and AI usage comes from the voice follow-up and the repo README.
-- Voice transcripts come from speech-to-text and may contain recognition errors; judge substance, not grammar or accent.
-- recommendation: shortlist if the weighted score is clearly good and there are no red flags; reject if core requirements are missing; otherwise maybe.
-- Never use the candidate's name, gender, age or background; judge the work.`,
-    user: `ROLE: ${s.plan.job.title} at ${s.plan.job.company ?? "?"} · ${s.plan.job.minExp ?? "?"}-${s.plan.job.maxExp ?? "?"} yrs
-ROUND: ${MODE_LABEL[s.plan.mode]}
+    system: `You are the hiring panel's evaluator. Score one candidate strictly from evidence in this session.
 
-RUBRIC
-${s.plan.rubric.map((r) => `- ${r.criterion} (${r.weight}%): ${r.look_for}`).join("\n")}
+The candidate could build with ANY AI tool, so a working prototype alone proves little. Weigh how they think: framing, decisions and trade-offs, how they handle counter-questions, and depth. Weights are fixed and applied in code; you only score.
+
+Anchors (use the whole scale, be calibrated):
+- 9-10: exceptional. Specific, reasoned, anticipates problems, would impress a senior panel.
+- 7-8: strong. Clear reasoning with minor gaps.
+- 5-6: adequate. Some reasoning, but generic or shallow in places.
+- 3-4: weak. Vague, dodges, or significant misunderstandings.
+- 0-2: no evidence, or contradicts their own work.
+If there is no evidence for a criterion, score it 3 or lower and say "no evidence".
+
+Counter-questions ("counter" and "constraint_change" questions): reward defending a choice with reasons, OR updating it when the challenge is valid and explaining why. Penalise bluffing, ignoring the challenge, or folding without reasons.
+Silences: a "NO ANSWER" turn means they stayed silent past the limit and we moved on. Repeated silences or very slow starts on factual questions may mean they were looking answers up; note it as a red flag only when there's a pattern (2 or more).
+Speech-to-text: transcripts may contain recognition errors. Judge substance, not grammar or accent.
+Fairness: never use name, gender, age, accent or background.`,
+    user: `ROLE: ${s.plan.job.title} at ${s.plan.job.company ?? "?"} · ${s.plan.job.minExp ?? "?"}-${s.plan.job.maxExp ?? "?"} yrs · ${MODE_LABEL[s.plan.mode]}
+
+CRITERIA TO SCORE (key: what good looks like)
+${keys.map((k) => `- ${k}: ${focus.get(k) ?? CRITERIA[k].desc}`).join("\n")}
 
 CHALLENGE
 ${s.plan.challenge ? `${s.plan.challenge.title}\n${s.plan.challenge.scenario}\nTasks: ${s.plan.challenge.tasks.join(" | ")}` : "none (voice interview only)"}
 
-TIMING
-time limit: ${s.plan.durationMin} min · work time used: ${minutesBetween(s.workStartedAt, s.submission?.at ?? null) ?? "?"} min · late: ${s.submission?.late ?? false} · auto-submitted at timeout: ${s.submission?.autoSubmitted ?? false}
+MEASURED SIGNALS
+${JSON.stringify(sig)}
 
-SELF-INTRO (speech-to-text)
+SELF-INTRO
 ${s.intro?.transcript ?? "(none)"}
 
 SUBMISSION
-${s.submission ? Object.entries(s.submission.fields).map(([k, v]) => `${k}:\n${v.slice(0, 4000)}`).join("\n\n") : "(nothing submitted)"}
+${s.submission ? Object.entries(s.submission.fields).map(([k, v]) => `${k}: ${v.slice(0, 3000)}`).join("\n") : "(nothing submitted)"}
 
 PUBLIC REPO DIGEST
 ${formatDigest(repo)}
 
-HELP ASSISTANT LOG (${s.help.length} requests: ${JSON.stringify(helpByCat)})
-${s.help.map((h, i) => `${i + 1}. [${h.category}${h.refused ? ", refused" : ""}] Q: ${h.question}\n   A: ${h.reply}`).join("\n") || "(no help requested)"}
+HELP ASSISTANT LOG
+${s.help.map((h, i) => `${i + 1}. [${h.category}${h.refused ? ", refused" : ""}] Q: ${h.question}`).join("\n") || "(no help requested)"}
 
-VOICE FOLLOW-UP (speech-to-text)
-${s.followup.map((t, i) => `Q${i + 1}: ${t.question}\nA${i + 1}: ${t.answer ?? "(no answer)"}`).join("\n\n") || "(none)"}`,
+VOICE CONVERSATION
+${
+  s.followup
+    .map((t, i) => {
+      const meta = t.noAnswer
+        ? "NO ANSWER"
+        : `${t.inputMode === "text" ? "typed" : "spoken"}${t.latencySec != null ? `, started after ${t.latencySec}s` : ""}`;
+      return `Q${i + 1} [${t.kind ?? "?"}]: ${t.question}\nA${i + 1} [${meta}]: ${t.noAnswer ? "-" : (t.answer ?? "(unanswered)")}`;
+    })
+    .join("\n\n") || "(none)"
+}`,
   });
 
-  const totalWeight = data.rubric.reduce((a, r) => a + r.weight, 0) || 1;
-  const overall = Math.round(
-    (data.rubric.reduce((a, r) => a + Math.max(0, Math.min(10, r.score)) * r.weight, 0) / totalWeight) * 10,
-  );
-  return { ...data, overall, evaluatedAt: new Date().toISOString() };
+  const byKey = new Map(data.scores.map((x) => [x.key, x]));
+  const rubric = keys.map((k) => {
+    const hit = byKey.get(k);
+    return {
+      key: k,
+      criterion: CRITERIA[k].label,
+      weight: weights[k] ?? 0,
+      score: Math.max(0, Math.min(10, Math.round((hit?.score ?? 0) * 10) / 10)),
+      evidence: hit?.evidence ?? "no evidence",
+    };
+  });
+  const total = rubric.reduce((a, r) => a + r.weight, 0) || 1;
+  const overall = Math.round((rubric.reduce((a, r) => a + r.score * r.weight, 0) / total) * 10);
+  const counter = rubric.find((r) => r.key === "counter")?.score ?? 0;
+  const confidence = confidenceFor(sig, s);
+
+  let recommendation: Evaluation["recommendation"];
+  let recommendationReason: string;
+  if (data.critical_red_flag) {
+    recommendation = "reject";
+    recommendationReason = `Critical red flag: ${data.red_flags[0] ?? "see concerns"}`;
+  } else if (overall >= SHORTLIST_AT && counter >= 6 && confidence !== "low") {
+    recommendation = "shortlist";
+    recommendationReason = `Score ${overall} ≥ ${SHORTLIST_AT}, held up under counter-questions (${counter}/10)`;
+  } else if (overall < REJECT_BELOW) {
+    recommendation = "reject";
+    recommendationReason = `Score ${overall} < ${REJECT_BELOW}`;
+  } else {
+    recommendation = "maybe";
+    recommendationReason =
+      overall >= SHORTLIST_AT
+        ? counter < 6
+          ? `Score ${overall}, but weak under counter-questions (${counter}/10)`
+          : "Strong score but too little evidence (low confidence): consider a live interview"
+        : `Score ${overall}, between ${REJECT_BELOW} and ${SHORTLIST_AT}`;
+  }
+
+  return {
+    overall,
+    recommendation,
+    recommendationReason,
+    confidence,
+    headline: data.headline,
+    rubric,
+    red_flags: data.red_flags,
+    critical_red_flag: data.critical_red_flag,
+    signals: sig,
+    strengths: data.strengths,
+    concerns: data.concerns,
+    ai_collaboration: data.ai_collaboration,
+    help_dependence: data.help_dependence,
+    ownership_check: data.ownership_check,
+    evaluatedAt: new Date().toISOString(),
+  };
 }

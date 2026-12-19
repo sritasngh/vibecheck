@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CandidateView, Deliverable, HelpEntry } from "@/lib/screening/types";
-import { MODE_LABEL } from "@/lib/screening/types";
-import { releaseMic, unlockAudio, VoiceTurn } from "./conversation";
+import { MODE_LABEL, NO_START_SEC } from "@/lib/screening/types";
+import { prepareMic, releaseMic, unlockAudio, VoiceTurn } from "./conversation";
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -106,10 +106,7 @@ export function ScreenApp({ id }: { id: string }) {
         <Welcome
           view={view}
           busy={busy}
-          onStart={() => {
-            unlockAudio();
-            void run(() => api(`/api/screening/${id}/start`, { method: "POST" }));
-          }}
+          onStart={() => void run(() => api(`/api/screening/${id}/start`, { method: "POST" }))}
         />
       )}
 
@@ -175,7 +172,8 @@ function Stepper({ status, mode }: { status: CandidateView["status"]; mode: Cand
 
 function Welcome({ view, busy, onStart }: { view: CandidateView; busy: boolean; onStart: () => void }) {
   const { plan } = view;
-  const [mic, setMic] = useState<"unknown" | "ok" | "blocked">("unknown");
+  const [mic, setMic] = useState<"unknown" | "blocked">("unknown");
+  const [asking, setAsking] = useState(false);
   const steps =
     plan.mode === "interview"
       ? ["A short spoken introduction", `A voice interview of about ${plan.followupTurns} questions`]
@@ -218,28 +216,35 @@ function Welcome({ view, busy, onStart }: { view: CandidateView; busy: boolean; 
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <button
           type="button"
+          disabled={busy || asking}
           onClick={async () => {
-            try {
-              const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-              s.getTracks().forEach((t) => t.stop());
-              setMic("ok");
-            } catch {
-              setMic("blocked");
-            }
+            // Unlock audio and ask for the mic now, inside the click, so nothing interrupts the conversation later.
+            unlockAudio();
+            setAsking(true);
+            const ok = await prepareMic();
+            setAsking(false);
+            if (ok) onStart();
+            else setMic("blocked");
           }}
-          className="rounded-full border border-stone-300 bg-white px-5 py-2.5 font-medium hover:border-stone-500"
-        >
-          {mic === "ok" ? "✓ Microphone works" : mic === "blocked" ? "Mic blocked: you can type instead" : "🎙 Test microphone"}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onStart}
           className="rounded-full bg-indigo-600 px-7 py-2.5 font-semibold text-white shadow hover:bg-indigo-700 disabled:opacity-50"
         >
-          {busy ? "Starting…" : "Start the round"}
+          {busy ? "Starting…" : asking ? "Allow microphone access…" : "Allow mic & start the round"}
         </button>
+        {mic === "blocked" && (
+          <button type="button" onClick={onStart} className="text-sm text-stone-500 underline">
+            Continue without mic (type answers)
+          </button>
+        )}
       </div>
+      {mic === "blocked" && (
+        <p className="mt-3 text-sm text-red-700">
+          Microphone is blocked. Allow it from the icon in the address bar and press Start again, or continue by typing.
+        </p>
+      )}
+      <p className="mt-4 text-xs text-stone-400">
+        It&apos;s a conversation: after each question the mic opens by itself. If you don&apos;t start answering within about{" "}
+        {NO_START_SEC} seconds, we move on to the next question.
+      </p>
     </main>
   );
 }
@@ -536,6 +541,7 @@ function IntroStage({ id, view, accept }: { id: string; view: CandidateView; acc
         maxSec={150}
         silenceMs={2600}
         thinkingLabel="Listening back…"
+        noStartSec={20}
         onAnswer={async (form) => {
           const v = await api<CandidateView>(`/api/screening/${id}/intro`, { method: "POST", body: form });
           if (v.status === "work" && v.intro?.ack) setNext(v);

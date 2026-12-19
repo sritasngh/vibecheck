@@ -1,4 +1,5 @@
 import "server-only";
+import { evaluateSession } from "./evaluate";
 import { closingLine, introAck, nextFollowupQuestion } from "./interviewer";
 import { getScreeningPlan } from "./plan";
 import { digestFromSubmission, formatDigest } from "./repo";
@@ -69,6 +70,7 @@ export async function startSession(id: string) {
 function askFirstInterviewQuestion(s: ScreeningSession) {
   s.followup.push({
     question: s.plan.question_bank[0] ?? "Tell me about the piece of work you're proudest of, and your part in it.",
+    kind: "experience",
     answer: null,
     askedAt: new Date().toISOString(),
     answeredAt: null,
@@ -77,10 +79,24 @@ function askFirstInterviewQuestion(s: ScreeningSession) {
   });
 }
 
-export async function recordIntro(id: string, intro: { transcript: string; inputMode: "voice" | "text"; sec: number | null }) {
+export interface Answer {
+  text: string;
+  inputMode: "voice" | "text" | "none";
+  sec: number | null;
+  latencySec: number | null;
+  noAnswer: boolean;
+}
+
+export async function recordIntro(id: string, intro: Answer) {
   return mustUpdate(id, (s) => {
     if (s.status !== "intro") throw new SessionError(`Intro is not open (status: ${s.status})`, 409);
-    s.intro = { ...intro, transcript: intro.transcript.slice(0, 6000), at: new Date().toISOString() };
+    s.intro = {
+      transcript: intro.noAnswer ? "(no intro: candidate stayed silent)" : intro.text.slice(0, 6000),
+      inputMode: intro.inputMode,
+      sec: intro.sec,
+      latencySec: intro.latencySec,
+      at: new Date().toISOString(),
+    };
     if (s.plan.mode === "interview") {
       s.status = "followup";
       askFirstInterviewQuestion(s);
@@ -132,6 +148,7 @@ async function askNextFollowup(id: string) {
     }
     cur.followup.push({
       question: next.question.trim(),
+      kind: next.kind,
       answer: null,
       askedAt: new Date().toISOString(),
       answeredAt: null,
@@ -141,15 +158,17 @@ async function askNextFollowup(id: string) {
   });
 }
 
-export async function answerFollowup(id: string, answer: { text: string; inputMode: "voice" | "text"; sec: number | null }) {
+export async function answerFollowup(id: string, answer: Answer) {
   await mustUpdate(id, (s) => {
     if (s.status !== "followup") throw new SessionError(`Follow-up is not open (status: ${s.status})`, 409);
     const open = s.followup.find((t) => t.answer === null);
     if (!open) throw new SessionError("No open question", 409);
-    open.answer = answer.text.slice(0, 6000) || "(no answer)";
+    open.answer = answer.noAnswer ? "(no answer: stayed silent, moved on)" : answer.text.slice(0, 6000) || "(no answer)";
     open.answeredAt = new Date().toISOString();
     open.inputMode = answer.inputMode;
     open.answerSec = answer.sec;
+    open.latencySec = answer.latencySec;
+    open.noAnswer = answer.noAnswer;
     // Interview mode is also bounded by the clock.
     const timeUp = s.plan.mode === "interview" && s.deadline && Date.now() > Date.parse(s.deadline) + GRACE_MS;
     if (timeUp) {
@@ -169,7 +188,23 @@ export async function answerFollowup(id: string, answer: { text: string; inputMo
       }
     });
   }
-  return getSession(id);
+  const done = await getSession(id);
+  if (done?.status === "completed" && !done.evaluation) void autoEvaluate(id);
+  return done;
+}
+
+/** Score as soon as the round ends so the recruiter's ranked list is ready. Best-effort. */
+async function autoEvaluate(id: string) {
+  try {
+    const s = await getSession(id);
+    if (!s || s.evaluation) return;
+    const evaluation = await evaluateSession(s);
+    await updateSession(id, (cur) => {
+      if (!cur.evaluation) cur.evaluation = evaluation;
+    });
+  } catch (err) {
+    console.error("auto-evaluate failed:", err);
+  }
 }
 
 /** The text the voice should speak for a given cue, resolved server-side (never client-supplied). */

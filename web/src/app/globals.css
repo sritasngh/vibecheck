@@ -30,8 +30,7 @@ body:has(.screen-app) > header {
   display: block;
   width: 100%;
   height: 100%;
-  transform: scale(calc(1 + var(--level, 0) * 0.045));
-  transition: transform 80ms linear;
+  transform: scale(calc(1 + var(--level, 0) * 0.015));
 }
 
 .orb-fallback {
@@ -55,9 +54,8 @@ body:has(.screen-app) > header {
     transparent 62%
   );
   filter: blur(46px);
-  opacity: calc(0.16 + var(--level, 0) * 0.55);
-  transform: scale(calc(0.92 + var(--level, 0) * 0.18));
-  transition: opacity 120ms linear, transform 120ms linear;
+  opacity: calc(0.18 + var(--level, 0) * 0.35);
+  transform: scale(calc(0.94 + var(--level, 0) * 0.08));
   pointer-events: none;
 }
 

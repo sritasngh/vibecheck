@@ -1,8 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { jsonCompletion, MODELS } from "@/lib/llm/divyam";
-import type { HelpEntry, ScreeningSession } from "./types";
-import { MODE_LABEL } from "./types";
+import type { HelpEntry, QuestionKind, ScreeningSession } from "./types";
+import { MODE_LABEL, QUESTION_KINDS } from "./types";
 
 function challengeText(s: ScreeningSession): string {
   const c = s.plan.challenge;
@@ -57,19 +57,46 @@ Be brief and friendly. Plain text, no markdown headings. Every exchange is logge
 // ---------------------------------------------------------------- follow-up interviewer
 
 const NextQuestionSchema = z.object({
-  done: z.boolean().describe("true only if enough evidence has been gathered or the turn budget is used"),
-  question: z.string().describe("the next question, spoken aloud: one question, under 45 words, no lists"),
+  kind: z.enum(QUESTION_KINDS),
+  question: z
+    .string()
+    .describe("the next question, spoken aloud: ONE question, under 40 words, no lists, no compound 'and also' questions"),
 });
 
+function turnLog(s: ScreeningSession) {
+  return s.followup
+    .filter((t) => t.answer !== null)
+    .map((t, i) => {
+      const meta = t.noAnswer
+        ? "[NO ANSWER: stayed silent, we moved on]"
+        : `[${t.inputMode === "text" ? "typed" : "spoken"}${t.latencySec != null ? `, started after ${t.latencySec}s` : ""}]`;
+      return `Q${i + 1} (${t.kind ?? "?"}): ${t.question}\nA${i + 1} ${meta}: ${t.noAnswer ? "-" : t.answer}`;
+    })
+    .join("\n\n");
+}
+
+/**
+ * Pick the next question. The interviewer works through a plan of question
+ * kinds but adapts: weak or vague answers get a counter-question on the spot.
+ */
 export async function nextFollowupQuestion(
   s: ScreeningSession,
   repoContext: string,
-): Promise<{ done: boolean; question: string }> {
+): Promise<{ done: boolean; question: string; kind: QuestionKind }> {
   const asked = s.followup.filter((t) => t.answer !== null);
-  if (asked.length >= s.plan.followupTurns) return { done: true, question: "" };
+  const budget = s.plan.followupTurns;
+  if (asked.length >= budget) return { done: true, question: "", kind: "reflection" };
 
-  const transcript = asked.map((t, i) => `Q${i + 1}: ${t.question}\nA${i + 1}: ${t.answer}`).join("\n\n");
   const isInterview = s.plan.mode === "interview";
+  const kinds = asked.map((t) => t.kind);
+  const counters = kinds.filter((k) => k === "counter").length;
+  const last = asked[asked.length - 1];
+  const remaining = budget - asked.length;
+
+  const plan = isInterview
+    ? "experience → decision → counter → constraint_change → counter → experience → decision → reflection"
+    : "approach → decision → counter → constraint_change → ai_usage → counter or reflection";
+
   const submission = s.submission
     ? Object.entries(s.submission.fields)
         .map(([k, v]) => `${k}: ${v.slice(0, 2500)}`)
@@ -81,24 +108,45 @@ export async function nextFollowupQuestion(
     schemaName: "next_question",
     model: MODELS.fast,
     maxTokens: 400,
-    system: `You are a sharp, friendly voice interviewer for: ${jobLine(s)}. Round type: ${MODE_LABEL[s.plan.mode]}.
+    system: `You are a sharp, fair senior interviewer for: ${jobLine(s)}. Round: ${MODE_LABEL[s.plan.mode]}.
 ${
   isInterview
-    ? "This voice conversation IS the assessment. Work through the question bank in spirit, but adapt: if an answer was vague, ask for a concrete example, numbers or what they personally did before moving on."
-    : "The candidate has just submitted their work (links only, no written notes). Across the conversation you MUST cover: their overall approach and the key trade-off, and how they used AI tools (what they delegated, what the AI got wrong, how they verified). Then probe ownership: specific choices, what breaks, what they'd change. Reference concrete details from the repo/submission so a copy-paster would struggle. Start with the approach if it hasn't been covered."
+    ? "This voice conversation IS the assessment."
+    : "The candidate built their submission with any AI tools they liked, so the build itself proves little. What matters: how they think, the decisions they made, and how they handle being challenged."
 }
-Rules: one question at a time, conversational, under 45 words, no preamble like "great answer". Never repeat a question. Question ${asked.length + 1} of at most ${s.plan.followupTurns}.`,
+
+Question kinds:
+- approach: how they framed and planned the problem.
+- decision: one specific choice they made, and the alternatives they rejected.
+- counter: push back on something they JUST said or chose. Name it, then challenge it with a concrete scenario or a strong alternative ("If X happens, doesn't your Y break?" / "Why not Z, which avoids that?"). Not hostile, but don't accept hand-waving.
+- constraint_change: change one constraint and ask what they'd change (10x scale, half the budget, a new compliance rule, a deadline cut).
+- ai_usage: what they delegated to AI, where it was wrong, and how they verified.
+- experience: a concrete past situation they personally owned, with outcome and numbers.
+- reflection: what they'd do differently, or what they're least sure about.
+
+Default order: ${plan}. Adapt it:
+- If the last answer was vague, generic, or dodged the question, the next question is a counter on that exact point (ask for specifics).
+- If the last answer was strong, raise the difficulty (counter or constraint_change).
+- If the last turn was NO ANSWER: move forward. Switch to a DIFFERENT topic (never re-ask or rephrase the skipped one), using constraint_change, ai_usage, decision on another part, or experience.
+- Ask at least 2 counter questions in total (asked so far: ${counters}; turns left: ${remaining}).
+- Reference concrete details from their submission or earlier answers so it can't be answered generically.
+Style: one question, under 40 words, conversational, no praise ("great answer"), no preamble. Never repeat a question.`,
     user: `QUESTION BANK / ANGLES
 ${s.plan.question_bank.map((q, i) => `${i + 1}. ${q}`).join("\n")}
+
+WHAT TO PUSH BACK ON (recruiter notes)
+${s.plan.rubric_focus?.counter ?? "-"}
 
 ${isInterview ? "" : `CHALLENGE\n${challengeText(s)}\n\nSUBMISSION\n${submission}\n\nREPO\n${repoContext}\n\n`}SELF-INTRO
 ${s.intro?.transcript ?? "(none)"}
 
 CONVERSATION SO FAR
-${transcript || "(none yet)"}`,
+${turnLog(s) || "(none yet)"}
+${last ? `\nLAST TURN: ${last.noAnswer ? "no answer" : `"${(last.answer ?? "").slice(0, 600)}"`}` : ""}
+
+Question ${asked.length + 1} of ${budget}.`,
   });
-  if (asked.length >= s.plan.followupTurns) return { done: true, question: "" };
-  return data;
+  return { done: false, question: data.question, kind: data.kind };
 }
 
 export function closingLine(s: ScreeningSession): string {
@@ -117,7 +165,9 @@ const AckSchema = z.object({
 export async function introAck(s: ScreeningSession): Promise<string> {
   const first = s.candidate.name.split(" ")[0] || "";
   const fallback = `Thanks${first ? `, ${first}` : ""}, great to meet you. Your challenge is ready on the next screen. Take a minute to read it, and good luck.`;
-  if (!s.intro?.transcript) return fallback;
+  if (!s.intro?.transcript || s.intro.inputMode === "none") {
+    return `No problem${first ? `, ${first}` : ""}. Let's go straight to it. Your challenge is ready on the next screen. Good luck.`;
+  }
   try {
     const { data } = await jsonCompletion({
       schema: AckSchema,

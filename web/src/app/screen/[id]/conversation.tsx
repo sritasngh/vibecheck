@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { NO_START_SEC } from "@/lib/screening/types";
 import { createOrbGL } from "./orb-shader";
 
 /**
@@ -34,6 +35,16 @@ async function getMic(): Promise<MediaStream> {
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
   return micStream;
+}
+
+/** Ask for the mic up front (on the Start screen) so the permission prompt never interrupts a turn. */
+export async function prepareMic(): Promise<boolean> {
+  try {
+    await getMic();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function releaseMic() {
@@ -105,10 +116,12 @@ export function Orb({
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const ph = phaseRef.current;
-      lvl += ((levelRef.current ?? 0) - lvl) * 0.2;
+      // Slow attack / slower release so syllables don't make the orb twitch.
+      const want = levelRef.current ?? 0;
+      lvl += (want - lvl) * (want > lvl ? 0.07 : 0.03);
       const target =
-        ph === "speaking" ? 1.4 + lvl * 3.5 : ph === "listening" ? 0.9 + lvl * 3.5 : ph === "sending" || ph === "loading" ? 2.6 : 0.6;
-      speed += (target - speed) * 0.04;
+        ph === "speaking" ? 1.0 + lvl * 0.9 : ph === "listening" ? 0.8 + lvl * 1.0 : ph === "sending" || ph === "loading" ? 1.8 : 0.6;
+      speed += (target - speed) * 0.02;
       t += dt * speed * (reduced ? 0.3 : 1);
       mix += ((ph === "listening" ? 1 : ph === "sending" ? 0.45 : 0) - mix) * 0.03;
       orb.draw(t, lvl, mix);
@@ -184,6 +197,7 @@ export function VoiceTurn({
   maxSec = 150,
   silenceMs = 2200,
   thinkingLabel = "Thinking",
+  noStartSec = NO_START_SEC,
   onAnswer,
   onSpoken,
 }: {
@@ -194,6 +208,8 @@ export function VoiceTurn({
   maxSec?: number;
   silenceMs?: number;
   thinkingLabel?: string;
+  /** No speech this long after the question → recorded as no answer, and we move on. */
+  noStartSec?: number;
   /** Receives FormData with "audio" or "text". Throw to let the candidate retry. */
   onAnswer?: (form: FormData) => Promise<void>;
   /** Called when the AI finishes speaking and listen=false. */
@@ -206,6 +222,7 @@ export function VoiceTurn({
   const [elapsed, setElapsed] = useState(0);
   const [heard, setHeard] = useState(false);
   const [reveal, setReveal] = useState<{ ms: number; at: number } | null>(null);
+  const [waitLeft, setWaitLeft] = useState<number | null>(null);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const levelRef = useRef(0);
@@ -264,12 +281,15 @@ export function VoiceTurn({
     const chunks: Blob[] = [];
     let cancelled = false;
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    let firstVoiceMs: number | null = null;
     rec.onstop = () => {
       node.disconnect();
       stopLoop();
+      setWaitLeft(null);
       if (cancelled || !alive.current) return;
       const form = new FormData();
       form.append("audio", new Blob(chunks, { type: rec.mimeType || mime }), `answer.${ext}`);
+      if (firstVoiceMs !== null) form.append("latencyMs", String(Math.round(firstVoiceMs)));
       void send(form);
     };
     finishRef.current = (cancel = false) => {
@@ -299,11 +319,32 @@ export function VoiceTurn({
       } else {
         const threshold = Math.max(0.018, (floor / Math.max(1, floorN)) * 2.2);
         if (level > threshold) {
+          if (speechMs === 0) firstVoiceMs = since;
           speechMs += dt;
           lastVoice = now;
-          if (speechMs > 300) setHeard(true);
+          if (speechMs > 300) {
+            setHeard(true);
+            setWaitLeft(null);
+          }
+        } else if (speechMs > 0 && speechMs < 300 && now - lastVoice > 1500) {
+          speechMs = 0; // a cough or a click, not an answer
+          firstVoiceMs = null;
         }
         if (speechMs > 1200 && now - lastVoice > silenceMs) return finishRef.current();
+        // Never started talking: assume they're stuck (or looking it up) and move on.
+        if (speechMs < 300) {
+          const left = Math.ceil((noStartSec * 1000 - since) / 1000);
+          if (left <= 5) setWaitLeft(Math.max(0, left));
+          if (since >= noStartSec * 1000) {
+            finishRef.current(true);
+            setWaitLeft(null);
+            const form = new FormData();
+            form.append("noAnswer", "1");
+            form.append("latencyMs", String(Math.round(since)));
+            void send(form);
+            return;
+          }
+        }
       }
       const sec = Math.floor(since / 1000);
       if (sec !== shownSec) {
@@ -314,7 +355,7 @@ export function VoiceTurn({
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
-  }, [maxSec, silenceMs, send, stopLoop]);
+  }, [maxSec, silenceMs, noStartSec, send, stopLoop]);
 
   const speak = useCallback(async () => {
     if (started.current) return;
@@ -335,7 +376,7 @@ export function VoiceTurn({
       analyser.connect(ac.destination);
       const buf = new Uint8Array(analyser.fftSize);
       const loop = () => {
-        levelRef.current = Math.min(1, rms(analyser, buf) * 4.5);
+        levelRef.current = Math.min(1, rms(analyser, buf) * 3);
         rafRef.current = requestAnimationFrame(loop);
       };
       await new Promise<void>((resolve) => {
@@ -415,7 +456,9 @@ export function VoiceTurn({
           : phase === "listening"
             ? heard
               ? `Listening · ${mmss(elapsed)}`
-              : "Your turn · just talk"
+              : waitLeft !== null
+                ? `Moving on in ${waitLeft}…`
+                : "Your turn · just talk"
             : phase === "sending"
               ? thinkingLabel
               : phase === "retry"

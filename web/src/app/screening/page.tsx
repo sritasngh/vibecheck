@@ -53,7 +53,20 @@ export default function ScreeningAdmin() {
   const refresh = () =>
     fetch("/api/screening")
       .then((r) => r.json())
-      .then(setRows)
+      .then((list: Row[]) =>
+        // Rank: evaluated candidates by score (best first), then the rest by recency.
+        setRows(
+          [...list].sort((a, b) =>
+            a.overall !== null && b.overall !== null
+              ? b.overall - a.overall
+              : a.overall !== null
+                ? -1
+                : b.overall !== null
+                  ? 1
+                  : b.createdAt.localeCompare(a.createdAt),
+          ),
+        ),
+      )
       .catch(() => {});
 
   useEffect(() => {
@@ -228,7 +241,17 @@ export default function ScreeningAdmin() {
                   <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_STYLE[r.status] ?? ""}`}>{r.status}</span>
                 </td>
                 <td className="px-4 py-2">{r.helpCount}</td>
-                <td className="px-4 py-2">{r.overall !== null ? `${r.overall} · ${r.recommendation}` : "–"}</td>
+                <td className="px-4 py-2">
+                  {r.overall !== null ? (
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.recommendation === "shortlist" ? "bg-emerald-600 text-white" : r.recommendation === "maybe" ? "bg-amber-100 text-amber-900" : "bg-stone-200 text-stone-700"}`}>
+                      {r.overall} · {r.recommendation}
+                    </span>
+                  ) : r.status === "completed" ? (
+                    <span className="text-xs text-stone-400">scoring…</span>
+                  ) : (
+                    "–"
+                  )}
+                </td>
                 <td className="whitespace-nowrap px-4 py-2 text-right">
                   <a href={`/screen/${r.id}`} target="_blank" className="mr-3 text-indigo-700 hover:underline">
                     Candidate view

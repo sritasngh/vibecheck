@@ -10,10 +10,10 @@ Not every job has something to build. The JD decides the round type (Divyam read
 
 | Mode | For | Candidate produces | Timer | Voice questions |
 |---|---|---|---|---|
-| **build** | Backend, frontend, full-stack, mobile, QA automation, DevOps/SRE, data, ML | Working prototype with any AI tools. Repo URL, plus an optional demo URL | 120 min | 4 follow-ups |
-| **design** | UI/UX, product, visual designers | Flows, wireframes, Figma prototype link | 120 min | 4 follow-ups |
-| **case** | PM, business analyst, project/program manager, pre-sales architect | Written case: framing, priorities, metrics, plan, risks | 90 min | 4 follow-ups |
-| **interview** | Brand/marketing, sales, HR, account management, non-technical managers | Nothing to build. The voice interview is the assessment | 30 min | 7 adaptive questions |
+| **build** | Backend, frontend, full-stack, mobile, QA automation, DevOps/SRE, data, ML | Working prototype with any AI tools. Repo URL, plus an optional demo URL | 120 min | 6 follow-ups |
+| **design** | UI/UX, product, visual designers | Flows, wireframes, Figma prototype link | 120 min | 6 follow-ups |
+| **case** | PM, business analyst, project/program manager, pre-sales architect | Written case: framing, priorities, metrics, plan, risks | 90 min | 6 follow-ups |
+| **interview** | Brand/marketing, sales, HR, account management, non-technical managers | Nothing to build. The voice interview is the assessment | 30 min | 8 adaptive questions |
 
 **Measured on real Hirist jobs (auto mode, about 15 s each, run in parallel):**
 
@@ -25,6 +25,36 @@ Not every job has something to build. The JD decides the round type (Divyam read
 | 125523 AI Solution Architect, Pre-Sales | case | GenAI assistant proposal for a bank's loan operations |
 
 **Links only, no essays.** Candidates don't write "approach / trade-offs" or "how I used AI". The voice follow-up asks about both, which is harder to fake. (`normalizeDeliverables` in `plan.ts` drops any such field the model still generates.)
+
+## What we score (fixed weights)
+Anyone can ship a prototype with AI tools, so **the build itself weighs little**. What we score is how the candidate thinks, the decisions they make, and how they handle being challenged. Criteria and weights are fixed in code (`CRITERIA`, `MODE_WEIGHTS` in `types.ts`), so every candidate and every job uses the same scale. The plan generator only writes what good looks like for each criterion in this job.
+
+| Criterion | build / design | case | interview |
+|---|---|---|---|
+| Problem framing & approach | 20 | 25 | – |
+| Decisions & trade-offs | **25** | **25** | **25** |
+| Handling counter-questions | **20** | **20** | **20** |
+| Depth of thinking (edge cases, failure, scale) | 15 | 15 | 20 |
+| AI collaboration & verification | 10 | 5 | – |
+| Execution (the work exists and matches what they say) | 10 | 10 | – |
+| Relevant experience & impact | – | – | 25 |
+| Communication | – | – | 10 |
+
+**How scoring works:**
+- **The model scores each criterion from 0 to 10** against fixed anchors and quotes evidence. No evidence means 3 or lower.
+- **The overall score and the verdict are computed in code,** not by the model:
+  - **shortlist:** overall ≥ 70, counter-question handling ≥ 6/10, and confidence not low
+  - **reject:** overall < 50, or a critical red flag (for example, the work isn't theirs)
+  - **maybe:** everything else, with the reason stated
+- **Measured signals,** computed in code rather than guessed:
+  - answers vs. silences
+  - median time to start answering
+  - slow starts (more than 8 s)
+  - typed answers
+  - help requests, including requests for the solution
+  - work time, late or auto-submitted
+- **Confidence** (low / medium / high) depends on how many real answers there were.
+- **Auto-evaluated** as soon as the round ends. The recruiter list is ranked by score.
 
 ## Where the candidate finds it
 The candidate app has a **Screening** tab (`/candidate/screening`). It lists the companies that shortlisted them, each shown as a "you're shortlisted" message with what to expect and a **Start / Continue screening round** button. Delivering the invite (real email) is out of scope for the demo.
@@ -88,10 +118,17 @@ flowchart LR
   - Capped at 40 requests per session.
   - Tested: "Is auth in scope?" got a clear scope answer. "Write the outbox publisher for me" was refused with a hint.
 
-### 4. Voice follow-up
+### 4. Voice follow-up: counter-questions
+- **Mic permission is asked once on the Start screen** ("Allow mic & start the round"), so the browser prompt never interrupts a turn.
+- **Every question has a type:** approach, decision, **counter**, **constraint_change**, ai_usage, experience, reflection.
+  - **Default order:** approach → decision → counter → constraint_change → ai_usage → counter or reflection.
+  - **A vague or dodged answer** gets a counter-question on that exact point.
+  - **A strong answer** gets a harder one.
+  - **At least 2 counters per round.**
+- **Tested:** "it depends, I used best practices" got *"You said it worked fine, but a retry arriving mid-bank-call has no committed row yet… what prevents a second charge?"*. "Move reads to a replica" got *"If the replica lags 500 ms…"*.
+- **Silence rule:** if the candidate hasn't started talking 15 s after a question (20 s for the intro), the UI shows "Moving on in 5…", records the turn as **no answer**, and moves to a *different* topic. Repeated silences or slow starts are flagged as possible look-ups. The time from the end of each question to the first word is recorded.
 - **The first question is generated from the submission.** If the candidate links a public GitHub repo, we pull a digest (metadata, top-level files, README) so the questions are about their actual code.
 - **Same hands-free orb:** the question plays, the mic opens, the turn ends after a pause, then the next question plays. No buttons.
-- **It always covers** the overall approach and key trade-off, and how they used AI (what it got wrong, how they checked).
 - **Each answer is spoken, transcribed, and then Divyam picks the next question:**
   - It probes ownership, trade-offs, failure modes, and what the AI got wrong.
   - It asks for concrete examples when an answer is vague.
