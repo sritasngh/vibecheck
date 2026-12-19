@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { MODE_LABEL, SCREEN_MODES, type ScreenMode } from "@/lib/screening/types";
+import { AboutMatrix } from "./about-matrix";
 
 interface Row {
   id: string;
@@ -52,14 +53,17 @@ export default function ScreeningAdmin() {
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [token, setToken] = useState("");
 
   const refresh = () =>
     fetch("/api/screening")
       .then((r) => {
         if (r.status === 401) {
-          setError("Recruiter login required. Open /api/recruiter/login?token=YOUR_TOKEN once, then reload.");
+          setNeedsLogin(true);
           return [] as Row[];
         }
+        setNeedsLogin(false);
         return r.json();
       })
       .then((list: Row[]) =>
@@ -112,12 +116,40 @@ export default function ScreeningAdmin() {
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">AI screening rounds</h1>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <h1 className="text-3xl font-semibold tracking-tight">AI screening rounds</h1>
+        {!needsLogin && <AboutMatrix />}
+      </div>
       <p className="mt-2 max-w-2xl text-stone-600">
         Pick a Hirist job. We read the JD and choose the round: a <b>build</b> challenge for engineers, a <b>design</b> challenge
         for designers, a written <b>case</b> for PMs and analysts, or a <b>voice interview</b> when there&apos;s nothing to build.
         Every candidate for the same job gets the same challenge.
       </p>
+
+      {needsLogin && (
+        <form
+          action="/api/recruiter/login"
+          method="get"
+          className="mt-6 flex flex-wrap items-end gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4"
+        >
+          <label className="block flex-1">
+            <span className="text-sm font-medium text-amber-900">Recruiter login required</span>
+            <input
+              name="token"
+              type="password"
+              required
+              autoComplete="off"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="Paste RECRUITER_TOKEN from web/.env.local"
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2"
+            />
+          </label>
+          <button type="submit" className="rounded-full bg-stone-900 px-5 py-2 text-sm font-medium text-white">
+            Log in
+          </button>
+        </form>
+      )}
 
       <form onSubmit={create} className="mt-8 grid gap-4 rounded-2xl border border-stone-200 bg-white p-6 sm:grid-cols-2">
         <label className="block">
