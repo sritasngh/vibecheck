@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createOrbGL } from "./orb-shader";
 
 /**
- * Hands-free voice turn: the AI speaks (ElevenLabs audio through an analyser so
- * the orb moves with the voice), then the mic opens automatically, the orb
- * follows the candidate's voice, and the turn ends on its own after a pause.
+ * Hands-free voice turn around a realistic orb (WebGL).
+ * The AI speaks (ElevenLabs audio through an analyser), the caption reveals in
+ * time with the voice, then the mic opens by itself and the turn ends after a
+ * pause (voice-activity detection). Nothing to click on the orb.
  */
 
 // ---------------------------------------------------------------- shared audio
@@ -21,7 +23,7 @@ function audioCtx(): AudioContext {
 
 const audioUnlocked = () => ctx?.state === "running";
 
-/** Call inside a click handler so later turns can play audio without another tap. */
+/** Call inside any click handler so later turns can play audio without another tap. */
 export function unlockAudio() {
   audioCtx();
 }
@@ -61,52 +63,116 @@ function rms(analyser: AnalyserNode, buf: Uint8Array<ArrayBuffer>): number {
 
 // ---------------------------------------------------------------- orb
 
-export type Phase = "ready" | "loading" | "speaking" | "listening" | "sending" | "retry" | "done";
+export type Phase = "waiting" | "loading" | "speaking" | "listening" | "sending" | "retry" | "done";
 
 export function Orb({
   phase,
-  orbRef,
-  onPlay,
+  levelRef,
+  cssTarget,
 }: {
   phase: Phase;
-  orbRef: React.RefObject<HTMLDivElement | null>;
-  onPlay?: () => void;
+  levelRef: React.RefObject<number>;
+  /** Element that receives the smoothed --level CSS variable (glow, meter). */
+  cssTarget: React.RefObject<HTMLElement | null>;
 }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const phaseRef = useRef(phase);
+  const [fallback, setFallback] = useState(false);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const orb = createOrbGL(canvas);
+    if (!orb) {
+      const t = setTimeout(() => setFallback(true), 0);
+      return () => clearTimeout(t);
+    }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ro = new ResizeObserver(() => orb.resize());
+    ro.observe(canvas);
+
+    let t = 0;
+    let last = performance.now();
+    let speed = 0.6;
+    let mix = 0;
+    let lvl = 0;
+    let raf = 0;
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const ph = phaseRef.current;
+      lvl += ((levelRef.current ?? 0) - lvl) * 0.2;
+      const target =
+        ph === "speaking" ? 1.4 + lvl * 3.5 : ph === "listening" ? 0.9 + lvl * 3.5 : ph === "sending" || ph === "loading" ? 2.6 : 0.6;
+      speed += (target - speed) * 0.04;
+      t += dt * speed * (reduced ? 0.3 : 1);
+      mix += ((ph === "listening" ? 1 : ph === "sending" ? 0.45 : 0) - mix) * 0.03;
+      orb.draw(t, lvl, mix);
+      cssTarget.current?.style.setProperty("--level", lvl.toFixed(3));
+      cssTarget.current?.style.setProperty("--mix", mix.toFixed(3));
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      orb.dispose();
+    };
+  }, [levelRef, cssTarget]);
+
   return (
-    <div className="orb-wrap">
-      <div ref={orbRef} className="orb" data-phase={phase}>
-        <div className="orb__layer orb__layer--a" />
-        <div className="orb__layer orb__layer--b" />
-        <div className="orb__shade" />
-        <div className="orb__grain" />
-        {(phase === "ready" || phase === "retry") && onPlay && (
-          <button type="button" onClick={onPlay} className="orb__play" aria-label={phase === "retry" ? "Try again" : "Start"}>
-            {phase === "retry" ? (
-              <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-                <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" className="ml-1 h-9 w-9" fill="currentColor">
-                <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z" />
-              </svg>
-            )}
-          </button>
-        )}
-        {phase === "sending" && <div className="orb__ring" />}
-      </div>
+    <div className="orb-stage" data-phase={phase}>
+      <div className="orb-glow" />
+      <div className="orb-floor" />
+      {fallback ? <div className="orb-fallback" /> : <canvas ref={canvasRef} className="orb-canvas" />}
     </div>
   );
 }
 
-const PHASE_LABEL: Record<Phase, string> = {
-  ready: "Tap to start",
-  loading: "Connecting…",
-  speaking: "Speaking",
-  listening: "Listening… just talk, I'll know when you're done",
-  sending: "Thinking…",
-  retry: "Tap to try again",
-  done: "",
-};
+// ---------------------------------------------------------------- caption
+
+function Caption({
+  text,
+  revealMs,
+  startedAt,
+  dim,
+}: {
+  text: string;
+  revealMs: number | null;
+  startedAt: number | null;
+  /** Before the voice starts: all words faint, then they light up with it. */
+  dim: boolean;
+}) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const [shown, setShown] = useState(dim ? 0 : words.length);
+
+  useEffect(() => {
+    if (!revealMs || !startedAt) {
+      const t = setTimeout(() => setShown(dim ? 0 : words.length), 0);
+      return () => clearTimeout(t);
+    }
+    const iv = setInterval(() => {
+      const k = Math.min(1, (performance.now() - startedAt) / revealMs);
+      setShown(Math.ceil(words.length * k));
+      if (k >= 1) clearInterval(iv);
+    }, 50);
+    return () => clearInterval(iv);
+  }, [revealMs, startedAt, words.length, dim]);
+
+  return (
+    <p className="mx-auto max-w-3xl text-center text-[22px] font-medium leading-snug tracking-tight text-stone-900 sm:text-[27px]">
+      {words.map((w, i) => (
+        <span key={i} className={i < shown ? "caption-word is-on" : "caption-word"}>
+          {w}{" "}
+        </span>
+      ))}
+    </p>
+  );
+}
 
 // ---------------------------------------------------------------- one turn
 
@@ -114,10 +180,10 @@ export function VoiceTurn({
   src,
   caption,
   listen = true,
-  autoStart = false,
+  autoStart = true,
   maxSec = 150,
   silenceMs = 2200,
-  thinkingLabel,
+  thinkingLabel = "Thinking",
   onAnswer,
   onSpoken,
 }: {
@@ -133,26 +199,26 @@ export function VoiceTurn({
   /** Called when the AI finishes speaking and listen=false. */
   onSpoken?: () => void;
 }) {
-  const [phase, setPhase] = useState<Phase>("ready");
+  const [phase, setPhase] = useState<Phase>("waiting");
   const [error, setError] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
   const [elapsed, setElapsed] = useState(0);
   const [heard, setHeard] = useState(false);
+  const [reveal, setReveal] = useState<{ ms: number; at: number } | null>(null);
 
-  const orbRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const levelRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const sourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const recRef = useRef<MediaRecorder | null>(null);
-  const finishRef = useRef<() => void>(() => {});
+  const finishRef = useRef<(cancel?: boolean) => void>(() => {});
   const alive = useRef(true);
-
-  const setLevel = (v: number) => orbRef.current?.style.setProperty("--level", v.toFixed(3));
+  const started = useRef(false);
 
   const stopLoop = useCallback(() => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
-    orbRef.current?.style.setProperty("--level", "0");
+    levelRef.current = 0;
   }, []);
 
   const send = useCallback(
@@ -180,58 +246,52 @@ export function VoiceTurn({
     try {
       stream = await getMic();
     } catch {
-      setError("Microphone blocked. Allow mic access in your browser, or type your answer below.");
+      setError("Microphone is blocked. Allow mic access in your browser, or type your answer.");
       setTyping(true);
       setPhase("retry");
       return;
     }
+    if (!alive.current) return;
     const ac = audioCtx();
-    const src = ac.createMediaStreamSource(stream);
+    const node = ac.createMediaStreamSource(stream);
     const analyser = ac.createAnalyser();
     analyser.fftSize = 1024;
-    src.connect(analyser);
+    node.connect(analyser);
     const buf = new Uint8Array(analyser.fftSize);
 
     const { mime, ext } = pickMime();
     const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     const chunks: Blob[] = [];
-    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     let cancelled = false;
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     rec.onstop = () => {
-      src.disconnect();
+      node.disconnect();
       stopLoop();
       if (cancelled || !alive.current) return;
       const form = new FormData();
       form.append("audio", new Blob(chunks, { type: rec.mimeType || mime }), `answer.${ext}`);
       void send(form);
     };
-    recRef.current = rec;
+    finishRef.current = (cancel = false) => {
+      cancelled = cancel;
+      if (rec.state === "recording") rec.stop();
+    };
     rec.start(500);
     setPhase("listening");
 
-    // Voice-activity detection: calibrate the room for 400ms, then end the turn
-    // after `silenceMs` of quiet once the candidate has spoken for a bit.
+    // Calibrate to the room for 400ms, then end after `silenceMs` of quiet once they've spoken.
     const t0 = performance.now();
     let floor = 0;
     let floorN = 0;
     let speechMs = 0;
     let lastVoice = 0;
     let last = t0;
-    let smooth = 0;
     let shownSec = -1;
-
-    const finish = (opts: { cancel?: boolean } = {}) => {
-      cancelled = Boolean(opts.cancel);
-      if (rec.state === "recording") rec.stop();
-    };
-    finishRef.current = () => finish();
-
     const loop = (now: number) => {
       const dt = now - last;
       last = now;
       const level = rms(analyser, buf);
-      smooth = smooth * 0.7 + level * 0.3;
-      setLevel(Math.min(1, smooth * 7));
+      levelRef.current = Math.min(1, level * 6);
       const since = now - t0;
       if (since < 400) {
         floor += level;
@@ -243,23 +303,22 @@ export function VoiceTurn({
           lastVoice = now;
           if (speechMs > 300) setHeard(true);
         }
-        if (speechMs > 1200 && now - lastVoice > silenceMs) return finish();
+        if (speechMs > 1200 && now - lastVoice > silenceMs) return finishRef.current();
       }
       const sec = Math.floor(since / 1000);
       if (sec !== shownSec) {
         shownSec = sec;
         setElapsed(sec);
       }
-      if (since > maxSec * 1000) return finish();
+      if (since > maxSec * 1000) return finishRef.current();
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
-
-    // Expose cancel for "type instead".
-    recRef.current.addEventListener("cancel-turn", () => finish({ cancel: true }));
   }, [maxSec, silenceMs, send, stopLoop]);
 
   const speak = useCallback(async () => {
+    if (started.current) return;
+    started.current = true;
     setError(null);
     setPhase("loading");
     const ac = audioCtx();
@@ -275,16 +334,15 @@ export function VoiceTurn({
       node.connect(analyser);
       analyser.connect(ac.destination);
       const buf = new Uint8Array(analyser.fftSize);
-      let smooth = 0;
       const loop = () => {
-        smooth = smooth * 0.6 + rms(analyser, buf) * 0.4;
-        setLevel(Math.min(1, smooth * 5));
+        levelRef.current = Math.min(1, rms(analyser, buf) * 4.5);
         rafRef.current = requestAnimationFrame(loop);
       };
       await new Promise<void>((resolve) => {
         node.onended = () => resolve();
         sourceRef.current = node;
         node.start();
+        setReveal({ ms: audio.duration * 1000 * 0.92, at: performance.now() });
         setPhase("speaking");
         rafRef.current = requestAnimationFrame(loop);
       });
@@ -292,7 +350,8 @@ export function VoiceTurn({
     } catch {
       // No voice: the caption is on screen, carry on.
       stopLoop();
-      await new Promise((r) => setTimeout(r, 600));
+      setReveal(null);
+      await new Promise((r) => setTimeout(r, 800));
     }
     if (!alive.current) return;
     if (listen) void startListening();
@@ -302,12 +361,27 @@ export function VoiceTurn({
     }
   }, [src, listen, startListening, onSpoken, stopLoop]);
 
+  // Auto start. Browsers only allow audio after a user gesture, so if audio is
+  // still locked (e.g. after a refresh) the first tap or key anywhere starts it.
   useEffect(() => {
     alive.current = true;
-    // Deferred so React StrictMode's mount→unmount→mount in dev doesn't speak twice.
-    const timer = autoStart && audioUnlocked() ? setTimeout(() => void speak(), 0) : null;
+    started.current = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const kick = () => {
+      audioCtx();
+      void speak();
+    };
+    if (autoStart) {
+      if (audioUnlocked()) timer = setTimeout(kick, 0);
+      else {
+        window.addEventListener("pointerdown", kick, { once: true });
+        window.addEventListener("keydown", kick, { once: true });
+      }
+    }
     return () => {
       if (timer) clearTimeout(timer);
+      window.removeEventListener("pointerdown", kick);
+      window.removeEventListener("keydown", kick);
       alive.current = false;
       stopLoop();
       try {
@@ -315,76 +389,113 @@ export function VoiceTurn({
       } catch {
         // already stopped
       }
-      if (recRef.current?.state === "recording") {
-        recRef.current.dispatchEvent(new Event("cancel-turn"));
-      }
+      finishRef.current(true);
     };
-    // Run once per turn (parent keys this component by turn).
+    // One run per turn: the parent keys this component by turn.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const onPlay = () => {
-    audioCtx(); // unlock audio inside the click
-    if (phase === "retry") void startListening();
-    else void speak();
-  };
-
   const sendTyped = () => {
     if (!text.trim()) return;
-    if (recRef.current?.state === "recording") recRef.current.dispatchEvent(new Event("cancel-turn"));
+    finishRef.current(true);
+    stopLoop();
     const form = new FormData();
     form.append("text", text.trim());
     void send(form);
   };
 
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  const label = phase === "sending" && thinkingLabel ? thinkingLabel : PHASE_LABEL[phase];
+  const status =
+    phase === "waiting"
+      ? "Tap anywhere to begin"
+      : phase === "loading"
+        ? "Connecting"
+        : phase === "speaking"
+          ? "Interviewer"
+          : phase === "listening"
+            ? heard
+              ? `Listening · ${mmss(elapsed)}`
+              : "Your turn · just talk"
+            : phase === "sending"
+              ? thinkingLabel
+              : phase === "retry"
+                ? "Let's try that again"
+                : "";
 
   return (
-    <div className="flex flex-col items-center">
-      <Orb phase={phase} orbRef={orbRef} onPlay={onPlay} />
+    <div ref={rootRef} className="voice-turn flex flex-col items-center" data-phase={phase}>
+      <Orb phase={phase} levelRef={levelRef} cssTarget={rootRef} />
 
-      <div className="mt-6 h-6 text-sm font-medium tracking-wide text-stone-500" aria-live="polite">
-        {phase === "listening" ? (
-          <span className="inline-flex items-center gap-2">
-            <span className={`h-2 w-2 rounded-full ${heard ? "animate-pulse bg-rose-500" : "bg-stone-400"}`} />
-            {heard ? `Listening · ${mmss(elapsed)}` : label}
+      <div className="mt-2 flex h-7 items-center gap-2.5 text-[12px] font-semibold uppercase tracking-[0.22em] text-stone-500" aria-live="polite">
+        {phase === "listening" && (
+          <span className="voice-meter" aria-hidden>
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
           </span>
-        ) : (
-          label
         )}
+        {(phase === "sending" || phase === "loading") && (
+          <span className="thinking-dots" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+        {phase === "speaking" && <span className="speaking-dot" aria-hidden />}
+        <span>{status}</span>
       </div>
 
-      <p className="mt-3 max-w-2xl text-center text-xl leading-relaxed text-stone-800 sm:text-2xl">{caption}</p>
+      <div className="mt-5 min-h-[6rem] px-4">
+        <Caption
+          text={caption}
+          revealMs={phase === "speaking" ? (reveal?.ms ?? null) : null}
+          startedAt={phase === "speaking" ? (reveal?.at ?? null) : null}
+          dim={phase === "waiting" || phase === "loading"}
+        />
+      </div>
 
-      {error && <p className="mt-4 max-w-xl text-center text-sm text-red-700">{error}</p>}
+      {error && <p className="mt-3 max-w-xl text-center text-sm text-red-700">{error}</p>}
 
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-sm">
-        {phase === "listening" && (
+      <div className="mt-4 flex h-9 flex-wrap items-center justify-center gap-4 text-sm">
+        {phase === "listening" && heard && (
           <button
             type="button"
             onClick={() => finishRef.current()}
-            className="rounded-full bg-stone-900 px-5 py-2 font-medium text-white hover:bg-stone-700"
+            className="rounded-full border border-stone-300 bg-white/60 px-4 py-1.5 font-medium text-stone-700 backdrop-blur hover:border-stone-500"
           >
             I&apos;m done
           </button>
         )}
-        {listen && onAnswer && (phase === "listening" || phase === "retry" || phase === "ready") && !typing && (
-          <button type="button" onClick={() => setTyping(true)} className="text-stone-500 underline">
+        {phase === "retry" && !typing && (
+          <button
+            type="button"
+            onClick={() => {
+              audioCtx();
+              void startListening();
+            }}
+            className="rounded-full border border-stone-300 bg-white/60 px-4 py-1.5 font-medium text-stone-700 hover:border-stone-500"
+          >
+            Try again
+          </button>
+        )}
+        {listen && onAnswer && (phase === "listening" || phase === "retry") && !typing && (
+          <button type="button" onClick={() => setTyping(true)} className="text-stone-400 underline-offset-4 hover:text-stone-600 hover:underline">
             Type instead
           </button>
         )}
       </div>
 
       {typing && listen && onAnswer && phase !== "sending" && phase !== "done" && (
-        <div className="mt-4 w-full max-w-xl">
+        <div className="mt-2 w-full max-w-xl">
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={4}
             maxLength={6000}
             placeholder="Type your answer…"
-            className="w-full rounded-2xl border border-stone-300 bg-white p-4 text-[15px] outline-none focus:border-stone-500"
+            className="w-full rounded-2xl border border-stone-300 bg-white/80 p-4 text-[15px] outline-none backdrop-blur focus:border-stone-500"
           />
           <div className="mt-2 flex justify-end">
             <button

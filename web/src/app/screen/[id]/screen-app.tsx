@@ -77,7 +77,7 @@ export function ScreenApp({ id }: { id: string }) {
   const showTimer = view.status !== "invited" && view.status !== "completed" && left !== null;
 
   return (
-    <div className="min-h-screen bg-stone-50">
+    <div className="screen-app min-h-screen bg-stone-50">
       <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-6 py-3">
           <span className="font-semibold tracking-tight">vibecheck</span>

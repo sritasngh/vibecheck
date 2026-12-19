@@ -9,139 +9,141 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+/* The screening round is a focused, full-screen experience: hide the site nav. */
+body:has(.screen-app) > header {
+  display: none;
+}
+
 /* ---------------------------------------------------------------- voice orb */
-.orb-wrap {
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-
-.orb {
-  --level: 0;
+.orb-stage {
+  --size: min(380px, 72vw);
   position: relative;
-  width: min(340px, 68vw);
-  aspect-ratio: 1;
+  width: var(--size);
+  height: var(--size);
+  margin: 12px auto 28px;
+}
+
+.orb-canvas,
+.orb-fallback {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scale(calc(1 + var(--level, 0) * 0.045));
+  transition: transform 80ms linear;
+}
+
+.orb-fallback {
   border-radius: 9999px;
-  overflow: hidden;
-  isolation: isolate;
-  background: #140b09;
-  transform: scale(calc(1 + var(--level) * 0.1));
-  transition: transform 90ms linear, box-shadow 200ms ease;
-  box-shadow:
-    0 40px 90px -30px rgba(201, 92, 64, calc(0.35 + var(--level) * 0.6)),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
-}
-
-.orb__layer {
-  position: absolute;
-  inset: -30%;
-  filter: blur(30px) saturate(1.1);
-  animation: orb-spin 26s linear infinite;
-  will-change: transform;
-}
-
-.orb__layer--a {
   background:
-    radial-gradient(circle at 30% 30%, #f7cfc4 0%, transparent 14%),
-    radial-gradient(circle at 26% 52%, #d8654a 0%, transparent 30%),
-    radial-gradient(circle at 20% 78%, #9ea4ff 0%, transparent 20%),
-    radial-gradient(circle at 48% 86%, #e07a5f 0%, transparent 22%),
-    radial-gradient(circle at 72% 28%, #2a120c 0%, transparent 42%);
+    radial-gradient(circle at 75% 25%, #050302 0%, transparent 55%),
+    radial-gradient(circle at 25% 70%, #d8654a 0%, transparent 45%),
+    radial-gradient(circle at 15% 85%, #9fa4ff 0%, transparent 30%),
+    #1a0c08;
 }
 
-.orb__layer--b {
-  background:
-    radial-gradient(circle at 62% 70%, #b9503a 0%, transparent 26%),
-    radial-gradient(circle at 40% 96%, #b3b0ff 0%, transparent 16%),
-    radial-gradient(circle at 82% 50%, #050302 0%, transparent 46%),
-    radial-gradient(circle at 18% 36%, #8a3a26 0%, transparent 30%);
-  mix-blend-mode: screen;
-  opacity: 0.8;
-  animation-duration: 37s;
-  animation-direction: reverse;
-}
-
-/* dark upper-right falloff, like a lit sphere */
-.orb__shade {
+/* Light bleeding into the room behind the sphere: warm while the AI talks, cool while listening. */
+.orb-glow {
   position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 78% 22%, rgba(0, 0, 0, 0.7), transparent 55%),
-    radial-gradient(circle at 25% 75%, rgba(255, 255, 255, calc(var(--level) * 0.18)), transparent 50%);
-}
-
-.orb__grain {
-  position: absolute;
-  inset: 0;
-  opacity: 0.38;
-  mix-blend-mode: overlay;
+  inset: -18%;
+  z-index: 1;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 42% 58%,
+    color-mix(in oklab, #e0705a calc((1 - var(--mix, 0)) * 100%), #8a90ff) 0%,
+    transparent 62%
+  );
+  filter: blur(46px);
+  opacity: calc(0.16 + var(--level, 0) * 0.55);
+  transform: scale(calc(0.92 + var(--level, 0) * 0.18));
+  transition: opacity 120ms linear, transform 120ms linear;
   pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-.orb__play {
+/* Contact shadow on the "floor". */
+.orb-floor {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 30%;
-  aspect-ratio: 1;
-  translate: -50% -50%;
+  left: 18%;
+  right: 18%;
+  bottom: -7%;
+  height: 9%;
+  z-index: 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(40, 18, 10, 0.32) 0%, transparent 70%);
+  filter: blur(8px);
+  transform: scaleX(calc(1 - var(--level, 0) * 0.08));
+  pointer-events: none;
+}
+
+/* Caption: words light up in time with the voice. */
+.caption-word {
+  color: rgb(28 25 23 / 0.16);
+  transition: color 260ms ease;
+}
+.caption-word.is-on {
+  color: rgb(28 25 23 / 1);
+}
+
+/* Live mic meter driven by --level. */
+.voice-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+}
+.voice-meter i {
+  display: block;
+  width: 3px;
+  border-radius: 2px;
+  background: #6d74ff;
+  height: calc(3px + var(--level, 0) * 11px);
+  transition: height 70ms linear;
+}
+.voice-meter i:nth-child(2),
+.voice-meter i:nth-child(4) {
+  height: calc(3px + var(--level, 0) * 8px);
+}
+.voice-meter i:nth-child(1),
+.voice-meter i:nth-child(5) {
+  height: calc(3px + var(--level, 0) * 5px);
+}
+
+.speaking-dot {
+  width: 7px;
+  height: 7px;
   border-radius: 9999px;
-  background: #fff;
-  color: #000;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-  transition: transform 150ms ease;
-  cursor: pointer;
-}
-.orb__play:hover {
-  transform: scale(1.06);
+  background: #d8654a;
+  box-shadow: 0 0 0 calc(var(--level, 0) * 6px) rgb(216 101 74 / 0.25);
 }
 
-.orb__ring {
-  position: absolute;
-  inset: 38%;
-  z-index: 2;
+.thinking-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.thinking-dots i {
+  width: 5px;
+  height: 5px;
   border-radius: 9999px;
-  border: 3px solid rgba(255, 255, 255, 0.25);
-  border-top-color: rgba(255, 255, 255, 0.9);
-  animation: orb-spin 0.9s linear infinite;
+  background: currentColor;
+  animation: dot-bounce 1.1s ease-in-out infinite;
+}
+.thinking-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.thinking-dots i:nth-child(3) {
+  animation-delay: 0.3s;
 }
 
-.orb[data-phase="ready"] .orb__layer,
-.orb[data-phase="retry"] .orb__layer,
-.orb[data-phase="done"] .orb__layer {
-  animation-duration: 40s;
-}
-.orb[data-phase="speaking"] .orb__layer--a {
-  animation-duration: 9s;
-}
-.orb[data-phase="speaking"] .orb__layer--b {
-  animation-duration: 13s;
-}
-.orb[data-phase="listening"] .orb__layer--a {
-  animation-duration: 16s;
-}
-.orb[data-phase="sending"] .orb__layer,
-.orb[data-phase="loading"] .orb__layer {
-  animation-duration: 4s;
-}
-.orb[data-phase="listening"] {
-  box-shadow:
-    0 40px 90px -30px rgba(158, 164, 255, calc(0.35 + var(--level) * 0.7)),
-    0 0 0 1px rgba(0, 0, 0, 0.04);
-}
-
-@keyframes orb-spin {
-  to {
-    transform: rotate(360deg);
+@keyframes dot-bounce {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .orb__layer {
-    animation: none;
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
   }
 }
