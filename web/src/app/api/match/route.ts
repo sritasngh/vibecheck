@@ -9,14 +9,21 @@ export const maxDuration = 300;
  *   { candidateId: number, useLLM?: boolean }       ← Hirist sample profile
  * Streams NDJSON: {"type":"progress",...} lines, then {"type":"result","run":...} or {"type":"error",...}.
  */
+/** Job IDs the candidate already applied to (sent by the browser). Bad values are dropped; capped at 500. */
+function parseExclude(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x): x is number => Number.isInteger(x) && x > 0).slice(0, 500);
+}
+
 export async function POST(request: Request) {
-  let body: { candidateId?: unknown; profile?: unknown; useLLM?: unknown };
+  let body: { candidateId?: unknown; profile?: unknown; useLLM?: unknown; excludeJobIds?: unknown };
   try {
     body = await request.json();
   } catch {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
   const useLLM = body.useLLM !== false;
+  const excludeJobIds = parseExclude(body.excludeJobIds);
 
   let start: (opts: MatchOptions) => ReturnType<typeof matchJobs>;
   if (body.profile !== undefined) {
@@ -24,13 +31,13 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return Response.json({ error: "Invalid profile", issues: parsed.error.issues.slice(0, 5) }, { status: 400 });
     }
-    start = (opts) => matchJobs(parsed.data, opts);
+    start = (opts) => matchJobs(parsed.data, { ...opts, excludeJobIds });
   } else {
     const candidateId = Number(body.candidateId);
     if (!Number.isInteger(candidateId) || candidateId <= 0) {
       return Response.json({ error: "Send a profile or a positive integer candidateId" }, { status: 400 });
     }
-    start = (opts) => matchJobsForHiristCandidate(candidateId, opts);
+    start = (opts) => matchJobsForHiristCandidate(candidateId, { ...opts, excludeJobIds });
   }
 
   const encoder = new TextEncoder();

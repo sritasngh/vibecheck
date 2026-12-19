@@ -2,9 +2,14 @@ import os
 
 MCP_URL = os.getenv("HIRIST_MCP_URL", "https://www.hirist.com/hiristTechground/mcp")
 MCP_TOKEN = os.getenv("HIRIST_MCP_TOKEN", "")
-ANTHROPIC_MODEL = os.getenv("VIBECHECK_MODEL", "claude-sonnet-5-5")
+# LLM access goes through Divyam (OpenAI-compatible). Only divyam-as/claude-opus-5-5 is exposed on our account.
+DIVYAM_API_KEY = os.getenv("DIVYAM_API_KEY", "")
+DIVYAM_BASE_URL = os.getenv("DIVYAM_BASE_URL", "https://api.preview.divyam.ai/v1")
+MODEL = os.getenv("VIBECHECK_MODEL", "divyam-as/claude-opus-5-5")
 DB_PATH = os.getenv("VIBECHECK_DB", "vibecheck.db")
 SHORTLIST_N = int(os.getenv("SHORTLIST_N", "40"))
+SCORE_CONCURRENCY = int(os.getenv("SCORE_CONCURRENCY", "6"))   # parallel LLM calls
+FETCH_CONCURRENCY = int(os.getenv("FETCH_CONCURRENCY", "8"))   # parallel get_candidate calls
 TOP_K = 10
 # Skills are never a knockout. They feed the rubric, and the top 10 is relative to the pool.
 # Window = the WINDOW_HOURS before the run's trigger time (default: now, UTC).

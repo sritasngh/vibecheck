@@ -275,3 +275,26 @@ def test_low_absolute_scores_still_produce_a_top_list(isolated, monkeypatch):
     rep = _run(monkeypatch, apps, cands,
                scorer_fn=lambda job, c: {"total": 12.0 if c["candidate_id"] == 1 else 9.0, "breakdown": {}, "strengths": [], "concerns": []})
     assert len(rep["top"]) == 2 and rep["top"][0]["candidate_id"] == 1
+
+
+def test_rank_endpoint_passes_integer_job_id(isolated, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    seen = {}
+
+    async def fake_run(job_id, dry_run=None, anchor=None):
+        seen["job_id"] = job_id
+        return {"ok": True}
+    monkeypatch.setattr(main, "run_for_job", fake_run)
+    monkeypatch.setattr(config, "ADMIN_TOKEN", "")
+    r = TestClient(main.app).post("/jobs/125348/rank")
+    assert r.status_code == 200 and seen["job_id"] == 125348 and isinstance(seen["job_id"], int)
+    assert TestClient(main.app).post("/jobs/abc/rank").status_code == 422
+
+
+def test_report_carries_recruiter_profile_but_prompt_stays_blind(isolated, monkeypatch):
+    apps = [{"candidate_id": 1, "applied_on": "2026-12-15"}]
+    rep = _run(monkeypatch, apps, {1: {**STRONG_CAND, "id": 1}})
+    prof = rep["top"][0]["profile"]
+    assert prof["name"] == "Ankit Arora" and prof["skill_report"]["mandatory_total"] == 7
+    assert rep["job"]["mandatory_skills"][0] == "Forward Deployment Engineering"

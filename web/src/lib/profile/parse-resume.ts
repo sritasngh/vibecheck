@@ -37,7 +37,7 @@ const ExtractSchema = z.object({
       start_year: z.number().nullable(),
       end_year: z.number().nullable().describe("null if current"),
       is_current: z.boolean(),
-      highlights: z.array(z.string()).describe("Up to 4 concrete achievements, kept close to the resume's wording, under 25 words each"),
+      highlights: z.array(z.string()).describe("Up to 8 concrete achievements per role, one per bullet, kept close to the resume's wording, under 40 words each. Do not merge separate bullets."),
     }),
   ),
   education: z.array(
@@ -61,7 +61,7 @@ Rules:
 - total_experience_yrs: compute from work history dates up to ${DATA_AS_OF} for current roles; skip internships, overlapping roles count once.
 - Contact details have been redacted; do not try to reconstruct them.`;
 
-const PARSER_VERSION = "v1";
+const PARSER_VERSION = "v2";
 
 // Variants to try when mapping a resume skill to Hirist's exact skill names.
 function variants(skill: string): string[] {
@@ -160,7 +160,7 @@ export async function parseResume(text: string): Promise<{ profile: CandidateInp
       start_year: w.start_year === null ? null : Math.round(w.start_year),
       end_year: w.end_year === null ? null : Math.round(w.end_year),
       is_current: w.is_current,
-      highlights: w.highlights.slice(0, 4).map((h) => h.slice(0, 300)),
+      highlights: w.highlights.slice(0, 8).map((h) => h.slice(0, 300)),
     })),
     education: data.education.slice(0, 10).map((e) => ({
       ...e,

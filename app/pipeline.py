@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import date, datetime, timedelta, timezone
 
@@ -31,6 +32,16 @@ def day_overlaps(d: date, start: datetime, end: datetime) -> bool:
     return day_start < end and day_start + timedelta(days=1) > start
 
 
+def _display(c: dict) -> dict:
+    """What the recruiter sees. Name is shown here but never sent to the scorer (see scorer.BLIND_FIELDS)."""
+    return {
+        "name": c.get("name"), "headline": c.get("headline"),
+        "total_experience_yrs": c.get("total_experience_yrs"), "current_city": c.get("current_city"),
+        "open_to_relocate": bool(c.get("open_to_relocate")), "notice_period": c.get("notice_period"),
+        "current_company": c.get("current_company"), "skill_report": c.get("skill_report"),
+    }
+
+
 async def run_for_job(job_id, dry_run: bool | None = None, anchor: str | None = None) -> dict:
     dry_run = config.DRY_RUN if dry_run is None else dry_run
     async with hirist_session() as h:
@@ -44,29 +55,44 @@ async def run_for_job(job_id, dry_run: bool | None = None, anchor: str | None = 
             if day_overlaps(_as_date(a["applied_on"]), start, end) and a["candidate_id"] not in seen:
                 seen.add(a["candidate_id"])
                 in_window.append(a)
-        cands = [normalize_candidate(await h.get_candidate(a["candidate_id"])) for a in in_window]
+        sem = asyncio.Semaphore(config.FETCH_CONCURRENCY)
+
+        async def fetch(cid):
+            async with sem:
+                return normalize_candidate(await h.get_candidate(cid))
+
+        cands = await asyncio.gather(*(fetch(a["candidate_id"]) for a in in_window))
 
     # Step 1: hard filters
     passed, near_misses = [], []
     for c in cands:
         failed = filters.apply_filters(job, c)
         if failed:
-            near_misses.append({"candidate_id": c["candidate_id"], "failed_filters": failed})
+            near_misses.append({"candidate_id": c["candidate_id"], "name": c.get("name"),
+                                "headline": c.get("headline"), "failed_filters": failed})
         else:
             passed.append(c)
 
     # Step 2 + 3: shortlist, then rubric. One candidate failing must not stop the run.
     short = embeddings.shortlist(job, passed, config.SHORTLIST_N)
-    scored, scoring_errors = [], []
     for c in short:
         c["skill_report"] = filters.skill_report(job["job_skills"], c.get("candidate_skills", []))
-        try:
-            s = scorer.score_candidate(job, c)
-        except Exception as e:  # noqa: BLE001
-            log.warning("scoring failed for candidate %s: %s", c["candidate_id"], e)
-            scoring_errors.append({"candidate_id": c["candidate_id"], "error": f"{type(e).__name__}: {e}"})
-            continue
-        scored.append({"candidate_id": c["candidate_id"], **s})
+    score_sem = asyncio.Semaphore(config.SCORE_CONCURRENCY)
+
+    async def score(c):
+        async with score_sem:
+            try:
+                return c, await asyncio.to_thread(scorer.score_candidate, job, c), None
+            except Exception as e:  # noqa: BLE001
+                log.warning("scoring failed for candidate %s: %s", c["candidate_id"], e)
+                return c, None, f"{type(e).__name__}: {e}"
+
+    scored, scoring_errors = [], []
+    for c, s, err in await asyncio.gather(*(score(c) for c in short)):
+        if err:
+            scoring_errors.append({"candidate_id": c["candidate_id"], "error": err})
+        else:
+            scored.append({"candidate_id": c["candidate_id"], "profile": _display(c), **s})
     # Relative ranking: order the pool by score; no absolute cutoff.
     scored.sort(key=lambda r: -r["total"])
     for i, r in enumerate(scored, 1):
@@ -77,6 +103,11 @@ async def run_for_job(job_id, dry_run: bool | None = None, anchor: str | None = 
     top = scored[: config.TOP_K]
     report = {
         "job_id": job_id,
+        "job": {"title": job.get("title"), "company": job.get("company"), "cities": job.get("job_locations"),
+                "min_experience_yrs": job.get("min_experience_yrs"), "max_experience_yrs": job.get("max_experience_yrs"),
+                "work_mode": job.get("work_mode"),
+                "mandatory_skills": [k["skill"] for k in job["job_skills"] if k["is_mandatory"]]},
+        "model": config.MODEL,
         "note": None if cands else "no applications in the window",
         "window": {"start": start.isoformat(), "trigger": end.isoformat(),
                    "note": "applied_on is date-only: applications dated any day that overlaps the 24h window are included, "

@@ -1,7 +1,7 @@
 fastapi
 uvicorn
 mcp>=1.10,<2
-anthropic
+openai
 scikit-learn
 apscheduler
 pydantic

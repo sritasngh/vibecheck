@@ -37,7 +37,7 @@ Once Hirist has collected a job's applications for the last 24 hours, one agenti
 | Window anchor | **[Decided]** Trigger time = now (UTC). An ISO datetime can be passed to replay a past window. |
 | Date granularity | **[Decided]** `applied_on` is a DATE with no time of day. An application counts if its day overlaps the window, so the window can include up to 24h of extra applications. An exact 24h needs an applied-at timestamp from Hirist. |
 | Stack | **[Decided]** Python + FastAPI + SQLite |
-| LLM | **[Decided]** Claude Sonnet 5.5 |
+| LLM | **[Decided]** Claude Sonnet 5.5. **[Changed]** Divyam exposes only `divyam-as/claude-opus-5-5` on our account, so the scorer runs on Opus 5.5 (set via `VIBECHECK_MODEL`). |
 | After ranking | **[Decided]** Auto-send screening invites to the top 10, with no human approval step |
 
 ## 4. Pipeline

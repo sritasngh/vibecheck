@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 
-import anthropic
+from openai import OpenAI
 
 from . import config, db
 
@@ -70,21 +70,30 @@ def _parse(text: str) -> dict:
         raise ScoringError(f"model reply was not valid JSON: {e}") from e
 
 
-def score_candidate(job: dict, cand: dict) -> dict:
+def _llm():
     global _client
+    if _client is None:
+        if not config.DIVYAM_API_KEY:
+            raise ScoringError("DIVYAM_API_KEY is not set")
+        _client = OpenAI(api_key=config.DIVYAM_API_KEY, base_url=config.DIVYAM_BASE_URL, timeout=120, max_retries=2)
+    return _client
+
+
+def score_candidate(job: dict, cand: dict) -> dict:
     key = hashlib.sha256(json.dumps(
-        [config.ANTHROPIC_MODEL, job, _blind(cand), config.RUBRIC], sort_keys=True, default=str
+        [config.MODEL, job, _blind(cand), config.RUBRIC], sort_keys=True, default=str
     ).encode()).hexdigest()
     cached = db.get_cached_score(key)
     if cached:
         return cached
-    _client = _client or anthropic.Anthropic()
-    msg = _client.messages.create(
-        model=config.ANTHROPIC_MODEL, max_tokens=1500,
+    resp = _llm().chat.completions.create(
+        model=config.MODEL, max_tokens=2000,
         messages=[{"role": "user", "content": _prompt(job, cand)}],
     )
-    text = "".join(getattr(b, "text", "") for b in msg.content if getattr(b, "type", "") == "text")
-    data = _parse(text)
+    choice = resp.choices[0]
+    if choice.finish_reason == "length":
+        raise ScoringError("LLM output truncated (max_tokens=2000)")
+    data = _parse(choice.message.content or "")
     total, breakdown, missing = _total(data.get("scores"))
     result = {"total": round(total, 1), "breakdown": breakdown,
               "strengths": data.get("strengths", []), "concerns": data.get("concerns", []),

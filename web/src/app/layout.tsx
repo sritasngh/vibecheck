@@ -23,9 +23,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/candidate" className="text-stone-600 hover:text-stone-900">
               Candidate
             </Link>
-            <span className="text-stone-400" title="Being built by the other half of the team">
-              Recruiter (soon)
-            </span>
+            <Link href="/recruiter" className="text-stone-600 hover:text-stone-900">
+              Recruiter
+            </Link>
           </nav>
         </header>
         {children}

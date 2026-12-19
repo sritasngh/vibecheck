@@ -14,7 +14,7 @@ log = logging.getLogger("vibecheck")
 async def daily():
     for job_id in config.SCHEDULED_JOB_IDS:
         try:
-            await run_for_job(job_id)
+            await run_for_job(int(job_id))
         except Exception:  # noqa: BLE001 - one job must not stop the others
             log.exception("daily run failed for job %s", job_id)
 
@@ -32,7 +32,7 @@ app = FastAPI(title="Vibecheck", lifespan=lifespan)
 
 
 @app.post("/jobs/{job_id}/rank")
-async def rank(job_id: str, dry_run: bool = True, anchor: str | None = None,
+async def rank(job_id: int, dry_run: bool = True, anchor: str | None = None,
                x_admin_token: str | None = Header(default=None)):
     """Run the ranking for one job. Defaults to dry-run; live runs (dry_run=false) send invites.
     anchor: optional ISO datetime for the trigger time (default: now, UTC). Used for replays.

@@ -20,13 +20,17 @@ export default function Home() {
             recruiter-activity signals.
           </p>
         </Link>
-        <div className="rounded-xl border border-dashed border-stone-300 p-6">
-          <div className="text-xs font-medium uppercase tracking-wide text-stone-500">In progress</div>
-          <h2 className="mt-1 text-xl font-semibold text-stone-700">Recruiter screening</h2>
-          <p className="mt-2 text-sm text-stone-500">
-            Invite top candidates to build a prototype with AI, defend it by voice, and get an explained shortlist.
+        <Link
+          href="/recruiter"
+          className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm transition hover:border-stone-400"
+        >
+          <div className="text-xs font-medium uppercase tracking-wide text-emerald-700">Live</div>
+          <h2 className="mt-1 text-xl font-semibold">Recruiter screening</h2>
+          <p className="mt-2 text-sm text-stone-600">
+            For any job, rank the last 24 hours of applicants on an explainable rubric and send the top 10 to the AI
+            screening round.
           </p>
-        </div>
+        </Link>
       </div>
     </main>
   );
