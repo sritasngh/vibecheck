@@ -2,7 +2,7 @@ import { evaluateSession } from "@/lib/screening/evaluate";
 import { errorResponse } from "@/lib/screening/http";
 import { getSessionByReviewId, updateSession } from "@/lib/screening/store";
 
-export const maxDuration = 120;
+export const maxDuration = 180;
 
 /** POST /api/screening/review/:reviewId/evaluate → runs (or re-runs) the AI evaluation. */
 export async function POST(_req: Request, ctx: RouteContext<"/api/screening/review/[reviewId]/evaluate">) {

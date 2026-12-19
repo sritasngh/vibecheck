@@ -2,7 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { jsonCompletion } from "@/lib/llm/divyam";
 import { submissionContext } from "./prototype";
-import type { Evaluation, ScreeningSession, SessionSignals } from "./types";
+import { scoreCode, scoreFollowups } from "./score-parts";
+import type { Evaluation, ScoreBlend, ScreeningSession, SessionSignals } from "./types";
 import { CRITERIA, MODE_LABEL, MODE_WEIGHTS } from "./types";
 
 /**
@@ -14,6 +15,8 @@ import { CRITERIA, MODE_LABEL, MODE_WEIGHTS } from "./types";
  */
 
 const SHORTLIST_AT = 70;
+/** Share of the overall score per part. Parts that did not happen (no code, no follow-ups) drop out and the rest is re-scaled. */
+const BLEND_WEIGHTS = { rubric: 40, code: 30, followups: 30 } as const;
 const REJECT_BELOW = 50;
 const SLOW_START_SEC = 8;
 
@@ -43,6 +46,12 @@ const median = (xs: number[]) => {
   const m = Math.floor(a.length / 2);
   return a.length % 2 ? a[m] : Math.round(((a[m - 1] + a[m]) / 2) * 10) / 10;
 };
+
+function submittedSummary(s: ScreeningSession): string {
+  const links = Object.entries(s.submission?.fields ?? {}).map(([k, v]) => `${k}: ${v.slice(0, 200)}`);
+  const files = s.submission?.archive?.files?.length ?? 0;
+  return [...links, files ? `Uploaded code: ${files} files` : null].filter(Boolean).join("\n") || "(nothing submitted)";
+}
 
 export function computeSignals(s: ScreeningSession): SessionSignals {
   const answered = s.followup.filter((t) => t.answer !== null);
@@ -76,6 +85,9 @@ export async function evaluateSession(s: ScreeningSession): Promise<Evaluation> 
   const focus = new Map(s.plan.rubric.map((r) => [r.key ?? r.criterion, r.look_for]));
   const context = await submissionContext(s);
   const sig = computeSignals(s);
+  // Code and follow-up scoring run alongside the rubric call.
+  const partsP = Promise.all([scoreCode(s), scoreFollowups(s, submittedSummary(s))]);
+  partsP.catch(() => undefined); // awaited below; this only prevents an unhandled rejection if the rubric call fails first
 
   const { data } = await jsonCompletion({
     schema: ScoreSchema,
@@ -145,7 +157,21 @@ ${
     };
   });
   const total = rubric.reduce((a, r) => a + r.weight, 0) || 1;
-  const overall = Math.round((rubric.reduce((a, r) => a + r.score * r.weight, 0) / total) * 10);
+  const rubricScore = Math.round((rubric.reduce((a, r) => a + r.score * r.weight, 0) / total) * 10);
+
+  // Code and follow-up answers are scored separately, then blended into the overall score.
+  const [code, followups] = await partsP;
+  const parts: { key: keyof typeof BLEND_WEIGHTS; score: number }[] = [{ key: "rubric", score: rubricScore }];
+  if (code) parts.push({ key: "code", score: code.overall });
+  if (followups) parts.push({ key: "followups", score: followups.overall });
+  const wSum = parts.reduce((a, p) => a + BLEND_WEIGHTS[p.key], 0);
+  const overall = Math.round(parts.reduce((a, p) => a + p.score * BLEND_WEIGHTS[p.key], 0) / wSum);
+  const blend: ScoreBlend = {
+    rubric: { weight: Math.round((BLEND_WEIGHTS.rubric / wSum) * 100), score: rubricScore },
+    code: code ? { weight: Math.round((BLEND_WEIGHTS.code / wSum) * 100), score: code.overall } : null,
+    followups: followups ? { weight: Math.round((BLEND_WEIGHTS.followups / wSum) * 100), score: followups.overall } : null,
+  };
+
   const counter = rubric.find((r) => r.key === "counter")?.score ?? 0;
   const confidence = confidenceFor(sig, s);
 
@@ -185,6 +211,9 @@ ${
     ai_collaboration: data.ai_collaboration,
     help_dependence: data.help_dependence,
     ownership_check: data.ownership_check,
+    code,
+    followups,
+    blend,
     evaluatedAt: new Date().toISOString(),
   };
 }

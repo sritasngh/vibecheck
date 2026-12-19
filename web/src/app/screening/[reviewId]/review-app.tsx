@@ -90,7 +90,7 @@ export function ReviewApp({ reviewId }: { reviewId: string }) {
             disabled={evaluating}
             className="rounded-full bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
           >
-            {evaluating ? "Evaluating… (~20s)" : ev ? "Re-evaluate" : "Evaluate"}
+            {evaluating ? "Evaluating… (~45s)" : ev ? "Re-evaluate" : "Evaluate"}
           </button>
         }
       >
@@ -107,6 +107,23 @@ export function ReviewApp({ reviewId }: { reviewId: string }) {
               <span className="rounded-full bg-stone-100 px-3 py-1 text-sm">help dependence: {ev.help_dependence}</span>
             </div>
             {ev.recommendationReason && <p className="text-sm text-stone-500">Why: {ev.recommendationReason}</p>}
+            {ev.blend && (
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-indigo-50 px-3 py-1 text-indigo-900">
+                  Thinking rubric {ev.blend.rubric.score} × {ev.blend.rubric.weight}%
+                </span>
+                {ev.blend.code && (
+                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-indigo-900">
+                    Code {ev.blend.code.score} × {ev.blend.code.weight}%
+                  </span>
+                )}
+                {ev.blend.followups && (
+                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-indigo-900">
+                    Follow-up answers {ev.blend.followups.score} × {ev.blend.followups.weight}%
+                  </span>
+                )}
+              </div>
+            )}
             <p className="text-stone-800">{ev.headline}</p>
             {ev.red_flags && ev.red_flags.length > 0 && (
               <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
@@ -147,6 +164,57 @@ export function ReviewApp({ reviewId }: { reviewId: string }) {
                 ))}
               </tbody>
             </table>
+            {ev.code && (
+              <div>
+                <h3 className="text-sm font-semibold">
+                  Code review: {ev.code.overall}/100{" "}
+                  <span className="font-normal text-stone-400">
+                    ({ev.code.source === "archive" ? "read from the uploaded files" : "from the public repo digest only"})
+                  </span>
+                </h3>
+                <p className="mt-1 text-sm text-stone-600">{ev.code.summary}</p>
+                <table className="mt-2 w-full text-sm">
+                  <tbody>
+                    {ev.code.params.map((p) => (
+                      <tr key={p.key} className="border-t border-stone-100 align-top">
+                        <td className="py-2 pr-3 font-medium">
+                          {p.label} <span className="font-normal text-stone-400">{p.weight}%</span>
+                        </td>
+                        <td className="w-16 py-2 pr-3 font-semibold">{p.score}/10</td>
+                        <td className="py-2 text-stone-600">{p.evidence}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {ev.followups && (
+              <div>
+                <h3 className="text-sm font-semibold">Follow-up answers: {ev.followups.overall}/100</h3>
+                <ol className="mt-2 space-y-3 text-sm">
+                  {ev.followups.turns.map((t, i) => (
+                    <li key={i} className="rounded-xl border border-stone-100 p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="font-medium">
+                          Q{i + 1}
+                          {t.kind ? <span className="font-normal text-stone-400"> · {t.kind}</span> : null}: {t.question}
+                        </p>
+                        <span className="shrink-0 font-semibold">{t.score}/10</span>
+                      </div>
+                      <p className="mt-1 text-stone-600">{t.noAnswer ? <i>No answer</i> : t.answer}</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+                        {t.scores.map((x) => (
+                          <span key={x.key} className="rounded-full bg-stone-100 px-2 py-0.5">
+                            {x.label} {x.score}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-xs text-stone-500">{t.verdict}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <h3 className="text-sm font-semibold text-emerald-800">Strengths</h3>

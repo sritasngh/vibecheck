@@ -178,6 +178,53 @@ export interface SessionSignals {
   slowStarts: number; // answers that started after 8s
 }
 
+/** Parameters the submitted code is scored on (0-10 each), weighted to a 0-100 code score. */
+export const CODE_PARAMS = {
+  coverage: { label: "Requirements coverage", weight: 25, desc: "Every task in the brief is implemented; nothing required is missing" },
+  correctness: { label: "API design & correctness", weight: 20, desc: "Sensible endpoints and status codes, logic is right, edge cases handled" },
+  errors: { label: "Validation & error handling", weight: 20, desc: "Input validated, failures return a consistent shape and correct HTTP status" },
+  structure: { label: "Code structure & quality", weight: 15, desc: "Clear separation of concerns, readable, no dead code, async used correctly" },
+  tests: { label: "Automated tests", weight: 10, desc: "Meaningful tests exist and cover the important routes and failures" },
+  docs: { label: "README & run instructions", weight: 10, desc: "Someone else can set it up and run it; trade-offs and limits are explained" },
+} as const;
+export type CodeParamKey = keyof typeof CODE_PARAMS;
+
+/** Parameters each follow-up answer is scored on (0-10 each, equal weight). */
+export const FOLLOWUP_PARAMS = {
+  relevance: { label: "Answers the question", desc: "Addresses what was actually asked instead of repeating it or drifting" },
+  accuracy: { label: "Technical accuracy", desc: "What they say is correct" },
+  depth: { label: "Depth & specificity", desc: "Concrete reasons, trade-offs, examples; not generic" },
+  ownership: { label: "Ownership of the code", desc: "Refers to their own code and decisions in a way only the author could" },
+} as const;
+export type FollowupParamKey = keyof typeof FOLLOWUP_PARAMS;
+
+export interface CodeScore {
+  overall: number; // 0-100
+  source: "archive" | "repo";
+  params: { key: CodeParamKey; label: string; weight: number; score: number; evidence: string }[];
+  summary: string;
+}
+
+export interface FollowupScore {
+  overall: number; // 0-100, mean of all turns (silences count as 0)
+  turns: {
+    question: string;
+    kind?: QuestionKind;
+    answer: string | null;
+    noAnswer: boolean;
+    scores: { key: FollowupParamKey; label: string; score: number }[];
+    score: number; // 0-10, mean of the params
+    verdict: string;
+  }[];
+}
+
+/** How the final score was put together (weights in %, parts 0-100). */
+export interface ScoreBlend {
+  rubric: { weight: number; score: number };
+  code: { weight: number; score: number } | null;
+  followups: { weight: number; score: number } | null;
+}
+
 export interface Evaluation {
   overall: number; // 0-100, weighted from the fixed rubric
   recommendation: "shortlist" | "maybe" | "reject";
@@ -193,6 +240,12 @@ export interface Evaluation {
   ai_collaboration: string;
   help_dependence: "low" | "medium" | "high";
   ownership_check: string;
+  /** Code reviewed file by file against the brief (absent if nothing to read). */
+  code?: CodeScore | null;
+  /** Each follow-up answer scored on its own. */
+  followups?: FollowupScore | null;
+  /** Weights used for the overall score. */
+  blend?: ScoreBlend;
   evaluatedAt: string;
 }
 
