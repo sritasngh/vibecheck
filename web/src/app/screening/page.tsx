@@ -130,10 +130,16 @@ export default function ScreeningAdmin() {
         <form
           action="/api/recruiter/login"
           method="get"
-          className="mt-6 flex flex-wrap items-end gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4"
+          className="mt-6 flex flex-wrap items-end gap-3 rounded-2xl border border-stone-200 bg-white p-5"
         >
           <label className="block flex-1">
-            <span className="text-sm font-medium text-amber-900">Recruiter login required</span>
+            <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+                <rect x="5" y="11" width="14" height="9" rx="2" />
+                <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+              </svg>
+              Recruiter login required
+            </span>
             <input
               name="token"
               type="password"
@@ -142,10 +148,10 @@ export default function ScreeningAdmin() {
               value={token}
               onChange={(e) => setToken(e.target.value)}
               placeholder="Paste RECRUITER_TOKEN from web/.env.local"
-              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2"
+              className="mt-2 w-full rounded-lg border border-stone-300 px-3 py-2 outline-none focus:border-ink"
             />
           </label>
-          <button type="submit" className="rounded-full bg-stone-900 px-5 py-2 text-sm font-medium text-white">
+          <button type="submit" className="rounded-full bg-ink px-5 py-2 text-sm font-medium text-white transition hover:bg-stone-800">
             Log in
           </button>
         </form>
