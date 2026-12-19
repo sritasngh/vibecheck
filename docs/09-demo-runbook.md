@@ -4,7 +4,7 @@ How to run the 5-minute stage demo, what to prepare, and what to do when somethi
 
 **The plan:**
 - **3 sample candidates**, already scored by the real evaluator: one Shortlist, one Maybe, one Reject.
-- **1 live round** on stage: a short build round with the repo link already filled in, and hold-to-talk on.
+- **2 live rounds**, A and B: short build rounds with the repo link already filled in, and hold-to-talk on. A is for the stage. B is a spare: a second presenter, or a backup if A goes wrong.
 
 ---
 
@@ -25,22 +25,25 @@ How to run the 5-minute stage demo, what to prepare, and what to do when somethi
 
 ```bash
 cd web
-npm run demo:seed                 # or: npm run demo:seed -- --name "Sarita"
+npm run demo:seed                 # both live rounds: "Vandan" (A) and "Guest" (B)
+                                  # names: npm run demo:seed -- --name "Sarita" --name2 "Ravi"
 npm run dev -- --port 3000
 ```
 
 **What `demo:seed` does:**
 - Moves any existing rounds to `.data/screening-archive/<time>/`. Nothing is deleted.
 - Loads the 3 samples, dated today.
-- Creates a fresh live round.
+- Creates two fresh live rounds, A and B.
 - Pre-generates the intro and closing voice lines.
 
 **Links (fixed, so they can be bookmarked):**
 
 | What | URL |
 |---|---|
-| Live round (candidate) | http://localhost:3000/screen/demo-live-round-6564 |
-| Live round (review) | http://localhost:3000/screening/demo-live-review-6564 |
+| Live round A (candidate) | http://localhost:3000/screen/demo-live-round-6564 |
+| Live round A (review) | http://localhost:3000/screening/demo-live-review-6564 |
+| Live round B (candidate) | http://localhost:3000/screen/demo-live-round-6564-b |
+| Live round B (review) | http://localhost:3000/screening/demo-live-review-6564-b |
 | Recruiter list | http://localhost:3000/screening |
 | Candidate Screening tab | http://localhost:3000/candidate/screening |
 | Sample, strong | http://localhost:3000/screening/sample-aarav-6564-review |
@@ -92,7 +95,7 @@ They are fictional and labelled **sample** on the recruiter list. The scores are
 | The mic picks up the hall | Hold-to-talk is on by default in the demo round (switch in the header) |
 | The candidate freezes | Click **Type instead**, or let the countdown move on (that's a feature: "silence is recorded") |
 | The live score is slow | It takes about 20 s. Talk through the samples while waiting, then refresh |
-| You need to redo the live round | `npm run demo:seed` again (about 10 s), which resets it to a fresh round |
+| You need to redo the live round | Switch to round B straight away. Or reset just one round: `npm run demo:seed -- --only a` (or `b`); the samples and the other round are left alone |
 | Endless page reloads | Stop the dev server, `rm -rf web/.next`, restart |
 
 ## 5. Backups to prepare
