@@ -2,7 +2,7 @@
 
 **Hiring should test how people build with AI, not how well they write resumes.**
 
-Vibecheck is an AI-powered hiring layer for [Hirist](https://www.hirist.tech), connected through MCP. It helps candidates find and apply to the jobs that fit them best, and helps employers screen applicants with a hands-on, AI-assisted build round instead of a resume skim.
+Vibecheck is an AI-powered hiring layer for [Hirist](https://www.hirist.tech), connected through the MCP server at `https://www.hirist.com/hiristTechground/mcp`. It helps candidates find and apply to the jobs that fit them best, and helps employers screen applicants with a hands-on, AI-assisted build round instead of a resume skim.
 
 ---
 

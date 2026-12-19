@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# vibecheck
+vibecheck.db
+KILL_SWITCH
