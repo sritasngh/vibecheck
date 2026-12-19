@@ -52,7 +52,13 @@ export default function ScreeningAdmin() {
 
   const refresh = () =>
     fetch("/api/screening")
-      .then((r) => r.json())
+      .then((r) => {
+        if (r.status === 401) {
+          setError("Recruiter login required. Open /api/recruiter/login?token=YOUR_TOKEN once, then reload.");
+          return [] as Row[];
+        }
+        return r.json();
+      })
       .then((list: Row[]) =>
         // Rank: evaluated candidates by score (best first), then the rest by recency.
         setRows(

@@ -276,6 +276,10 @@ function Workspace({
   const [saved, setSaved] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [upload, setUpload] = useState<{ busy: boolean; msg: string | null }>({
+    busy: false,
+    msg: view.submission?.archive ? "A code archive is already attached." : null,
+  });
   const fieldsRef = useRef(fields);
   const autoFired = useRef(false);
 
@@ -296,6 +300,19 @@ function Workspace({
     }, 30_000);
     return () => clearInterval(t);
   }, [id]);
+
+  async function uploadZip(file: File) {
+    setUpload({ busy: true, msg: null });
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+      const res = await fetch(`/api/screening/${id}/archive`, { method: "POST", body: fd });
+      const data = await res.json().catch(() => ({}));
+      setUpload({ busy: false, msg: res.ok ? `Uploaded: ${file.name}. We'll read it for your follow-up.` : (data.error ?? "Upload failed") });
+    } catch {
+      setUpload({ busy: false, msg: "Upload failed. Check your connection." });
+    }
+  }
 
   const submit = useCallback(
     async (auto: boolean) => {
@@ -375,6 +392,20 @@ function Workspace({
             />
           ))}
         </div>
+        {view.plan.mode === "build" && (
+          <div className="mt-4 rounded-xl border border-dashed border-stone-300 p-4">
+            <label className="text-sm font-medium">Code (optional .zip, up to 25 MB)</label>
+            <input
+              type="file"
+              accept=".zip,application/zip"
+              disabled={upload.busy || submitting}
+              onChange={(e) => e.target.files?.[0] && void uploadZip(e.target.files[0])}
+              className="mt-2 block w-full text-sm"
+            />
+            {upload.busy && <p className="mt-1 text-xs text-stone-500">Uploading…</p>}
+            {upload.msg && <p className="mt-1 text-xs text-stone-600">{upload.msg}</p>}
+          </div>
+        )}
         {err && <p className="mt-3 text-sm text-red-700">{err}</p>}
         <button
           type="button"

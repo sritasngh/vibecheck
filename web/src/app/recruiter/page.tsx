@@ -342,8 +342,13 @@ function Results({ r }: { r: Report }) {
 
       {r.top.length > 0 && (
         <section className="mt-6">
-          <h2 className="text-lg font-semibold">Top {r.top.length} for the screening round</h2>
-          <p className="text-sm text-stone-500">Ranked against each other, not against a fixed bar.</p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">Top {r.top.length} for the screening round</h2>
+              <p className="text-sm text-stone-500">Ranked against each other, not against a fixed bar.</p>
+            </div>
+            <InviteToScreening jobId={r.job_id} top={r.top} />
+          </div>
           <div className="mt-3 space-y-3">
             {r.top.map((c) => (
               <CandidateCard key={c.candidate_id} c={c} invite={inviteBy.get(c.candidate_id)} />
@@ -539,5 +544,68 @@ function Chip({ children, tone }: { children: React.ReactNode; tone?: "must" }) 
     >
       {children}
     </span>
+  );
+}
+
+interface InviteResult {
+  hiristId: number;
+  name: string;
+  status: "created" | "already_invited" | "failed";
+  inviteUrl?: string;
+  error?: string;
+}
+
+/** Sends the shortlisted candidates to the AI screening round (simulated invites, no email). */
+function InviteToScreening({ jobId, top }: { jobId: number; top: Ranked[] }) {
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<InviteResult[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function invite() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/recruiter/jobs/${jobId}/invite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          candidates: top.map((c) => ({ name: c.profile.name ?? `Candidate ${c.candidate_id}`, hiristId: c.candidate_id })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      setResults(data.results);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const count = (k: InviteResult["status"]) => results?.filter((x) => x.status === k).length ?? 0;
+  return (
+    <div className="ml-auto flex flex-col items-end gap-1 text-right">
+      <div className="flex gap-2">
+        <button
+          onClick={invite}
+          disabled={busy || top.length === 0}
+          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+        >
+          {busy ? "Creating screening rounds…" : `Invite top ${top.length} to AI screening →`}
+        </button>
+        <a href={`/recruiter/jobs/${jobId}`} className="rounded-md border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50">
+          Screening shortlist
+        </a>
+      </div>
+      {busy && <span className="text-xs text-stone-500">The first invite designs the round from the JD; this can take a minute.</span>}
+      {error && <span className="text-xs text-red-700">{error}</span>}
+      {results && (
+        <span className="text-xs text-stone-600">
+          {count("created")} invited
+          {count("already_invited") ? ` · ${count("already_invited")} already invited` : ""}
+          {count("failed") ? ` · ${count("failed")} failed` : ""}. Invites appear in each candidate&apos;s Screening tab.
+        </span>
+      )}
+    </div>
   );
 }

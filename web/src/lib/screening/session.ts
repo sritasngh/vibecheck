@@ -1,8 +1,9 @@
 import "server-only";
 import { evaluateSession } from "./evaluate";
 import { closingLine, introAck, nextFollowupQuestion } from "./interviewer";
+import { checkLiveUrl, validateLiveUrl } from "./live-check";
 import { getScreeningPlan } from "./plan";
-import { digestFromSubmission, formatDigest } from "./repo";
+import { submissionContext } from "./prototype";
 import { getSession, newToken, saveSession, updateSession } from "./store";
 import type { ScreenMode, ScreeningSession } from "./types";
 
@@ -126,19 +127,40 @@ export async function saveWork(id: string, fields: Record<string, string>, opts:
     const clean: Record<string, string> = {};
     for (const [k, v] of Object.entries(fields)) if (allowed.has(k)) clean[k] = String(v).slice(0, 20_000);
     const late = s.deadline ? Date.now() > Date.parse(s.deadline) + GRACE_MS : false;
-    s.submission = { fields: clean, at: new Date().toISOString(), late, autoSubmitted: Boolean(opts.auto) };
+    const archive = s.submission?.archive; // keep an uploaded prototype across draft saves
+    s.submission = { fields: clean, at: new Date().toISOString(), late, autoSubmitted: Boolean(opts.auto), archive };
     if (opts.final) s.status = "followup";
     return opts.final;
   });
-  if (r.result) await askNextFollowup(id);
+  if (r.result) {
+    void checkSubmittedLinks(id); // best-effort, runs alongside the interview
+    await askNextFollowup(id);
+  }
   return getSession(id);
+}
+
+/** Check that each submitted URL is publicly reachable (SSRF-guarded). Informational only; never throws. */
+async function checkSubmittedLinks(id: string) {
+  try {
+    const s = await getSession(id);
+    if (!s?.submission) return;
+    const urlKeys = new Set((s.plan.challenge?.deliverables ?? []).filter((d) => d.kind === "url").map((d) => d.key));
+    const todo = Object.entries(s.submission.fields).filter(([k, v]) => urlKeys.has(k) && validateLiveUrl(v).url);
+    if (!todo.length) return;
+    const results = await Promise.all(todo.map(async ([k, v]) => [k, await checkLiveUrl(v.trim())] as const));
+    await updateSession(id, (cur) => {
+      if (cur.submission) cur.submission.linkChecks = Object.fromEntries(results);
+    });
+  } catch (err) {
+    console.error("link check failed:", err);
+  }
 }
 
 async function askNextFollowup(id: string) {
   const s = await getSession(id);
   if (!s || s.status !== "followup") return;
-  const repo = s.plan.mode === "interview" || !s.submission ? null : await digestFromSubmission(s.submission.fields);
-  const next = await nextFollowupQuestion(s, formatDigest(repo));
+  const context = s.plan.mode === "interview" || !s.submission ? "(none)" : await submissionContext(s);
+  const next = await nextFollowupQuestion(s, context);
   await mustUpdate(id, (cur) => {
     if (cur.status !== "followup") return;
     if (next.done || !next.question.trim()) {

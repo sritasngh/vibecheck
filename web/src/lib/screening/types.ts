@@ -196,6 +196,53 @@ export interface Evaluation {
   evaluatedAt: string;
 }
 
+export type SkipReason = "ignored_dir" | "ignored_file" | "binary" | "too_large" | "unsafe_path" | "limit" | "secret";
+
+export interface ExtractedFile {
+  path: string;
+  bytes: number;
+  loc: number;
+  lang: string;
+}
+
+/** A zipped prototype uploaded by the candidate. Stored on disk, never served to the candidate. */
+export interface Archive {
+  path: string;
+  sha256: string;
+  sizeBytes: number;
+  extractedDir?: string;
+  files?: ExtractedFile[];
+  skipped?: { path: string; reason: SkipReason }[];
+  flags?: string[];
+  oldestMtime?: string;
+}
+
+export interface CodeRef {
+  path: string;
+  lines: string; // "L10-L42"
+}
+
+/** Factual description of a submitted prototype, built from its code (no scoring here). */
+export interface PrototypeDigest {
+  summary: string;
+  briefCoverage: { requirement: string; status: "done" | "partial" | "missing"; evidence: string }[];
+  stack: string[];
+  designDecisions: string[];
+  gaps: string[];
+  codeMap: { path: string; role: string; loc: number }[];
+  hotspots: (CodeRef & { note: string })[];
+  codeStats: { files: number; loc: number; languages: Record<string, number>; partialView: boolean };
+  integrityFlags: string[];
+}
+
+/** Result of a server-side reachability check on a submitted link (informational, never blocks). */
+export interface LiveCheck {
+  reachable: boolean;
+  httpStatus?: number;
+  title?: string;
+  checkedAt: string;
+}
+
 export interface ScreeningSession {
   id: string; // candidate invite token
   reviewId: string; // recruiter-only token
@@ -214,7 +261,18 @@ export interface ScreeningSession {
     latencySec?: number | null;
   } | null;
   workStartedAt: string | null;
-  submission: { fields: Record<string, string>; at: string; late: boolean; autoSubmitted: boolean } | null;
+  submission: {
+    fields: Record<string, string>;
+    at: string;
+    late: boolean;
+    autoSubmitted: boolean;
+    /** Reachability of each submitted URL, keyed by deliverable key. Filled in after final submit. */
+    linkChecks?: Record<string, LiveCheck>;
+    /** Zipped prototype, if the candidate uploaded one (build mode). */
+    archive?: Archive;
+  } | null;
+  /** Built from the zipped prototype once extracted. Feeds the follow-up interview and the evaluation. */
+  digest?: PrototypeDigest | null;
   help: HelpEntry[];
   followup: VoiceTurn[];
   completedAt: string | null;
@@ -234,8 +292,11 @@ export interface InboxItem {
 }
 
 /** What the candidate's browser is allowed to see. */
-export type CandidateView = Omit<ScreeningSession, "reviewId" | "evaluation" | "plan"> & {
+export type CandidateView = Omit<ScreeningSession, "reviewId" | "evaluation" | "plan" | "submission" | "digest"> & {
   plan: Omit<ScreeningPlan, "rubric" | "rubric_focus" | "question_bank" | "assistant_boundaries" | "mode_reason">;
+  submission: (Omit<NonNullable<ScreeningSession["submission"]>, "archive" | "linkChecks"> & {
+    archive?: { sizeBytes: number; files: number };
+  }) | null;
   now: string;
 };
 
@@ -244,5 +305,13 @@ export function toCandidateView(s: ScreeningSession): CandidateView {
   const { reviewId, evaluation, plan, ...rest } = s;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { rubric, rubric_focus, question_bank, assistant_boundaries, mode_reason, ...safePlan } = plan;
-  return { ...rest, plan: safePlan, now: new Date().toISOString() };
+  // Server file locations, link checks and the digest stay on the server.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { digest, submission: sub, ...restNoDigest } = rest;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { linkChecks, archive, ...subRest } = sub ?? { fields: {}, at: "", late: false, autoSubmitted: false };
+  const submission = sub
+    ? { ...subRest, archive: archive ? { sizeBytes: archive.sizeBytes, files: archive.files?.length ?? 0 } : undefined }
+    : null;
+  return { ...restNoDigest, submission, plan: safePlan, now: new Date().toISOString() };
 }

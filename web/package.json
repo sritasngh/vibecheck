@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "match": "tsx --conditions=react-server scripts/match.mts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "seed-session": "tsx --conditions=react-server scripts/seed-session.mts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -20,6 +21,7 @@
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
     "unpdf": "^3.1.0",
+    "yauzl": "^3.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -27,6 +29,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/yauzl": "^3.4.0",
     "dotenv": "^18.0.10",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",

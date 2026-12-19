@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isRecruiter } from "@/lib/screening/auth";
 import { createSession } from "@/lib/screening/session";
 import { errorResponse } from "@/lib/screening/http";
 import { listSessions } from "@/lib/screening/store";
@@ -22,6 +23,7 @@ const Body = z.object({
  * → { id, reviewId, inviteUrl, reviewUrl, mode, challengeTitle }
  */
 export async function POST(request: Request) {
+  if (!(await isRecruiter(request))) return Response.json({ error: "Recruiter login required" }, { status: 401 });
   let json: unknown;
   try {
     json = await request.json();
@@ -48,8 +50,9 @@ export async function POST(request: Request) {
   }
 }
 
-/** GET /api/screening: recruiter list of sessions (no auth yet: hackathon). */
-export async function GET() {
+/** GET /api/screening: recruiter list of sessions (exposes review keys, so recruiter-only). */
+export async function GET(request: Request) {
+  if (!(await isRecruiter(request))) return Response.json({ error: "Recruiter login required" }, { status: 401 });
   const all = await listSessions();
   return Response.json(
     all.map((s) => ({

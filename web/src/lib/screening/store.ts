@@ -23,6 +23,12 @@ function fileFor(id: string) {
   return path.join(DIR, `${id}.json`);
 }
 
+/** Where a candidate's uploaded zip and its extracted source live. Not under the public tree. */
+export function submissionDir(id: string): string {
+  if (!ID_RE.test(id)) throw new Error("bad session id");
+  return path.join(path.dirname(DIR), "submissions", id);
+}
+
 export async function saveSession(s: ScreeningSession): Promise<void> {
   await mkdir(DIR, { recursive: true });
   const file = fileFor(s.id);
@@ -51,6 +57,10 @@ export async function listSessions(): Promise<ScreeningSession[]> {
   return all
     .filter((s): s is ScreeningSession => s !== null)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export async function listSessionsByJob(jobId: number): Promise<ScreeningSession[]> {
+  return (await listSessions()).filter((s) => s.plan.job.id === jobId);
 }
 
 export async function getSessionByReviewId(reviewId: string): Promise<ScreeningSession | null> {

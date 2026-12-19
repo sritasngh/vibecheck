@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { jsonCompletion } from "@/lib/llm/divyam";
-import { digestFromSubmission, formatDigest } from "./repo";
+import { submissionContext } from "./prototype";
 import type { Evaluation, ScreeningSession, SessionSignals } from "./types";
 import { CRITERIA, MODE_LABEL, MODE_WEIGHTS } from "./types";
 
@@ -74,7 +74,7 @@ export async function evaluateSession(s: ScreeningSession): Promise<Evaluation> 
   const weights = MODE_WEIGHTS[s.plan.mode];
   const keys = Object.keys(weights) as (keyof typeof CRITERIA)[];
   const focus = new Map(s.plan.rubric.map((r) => [r.key ?? r.criterion, r.look_for]));
-  const repo = s.submission ? await digestFromSubmission(s.submission.fields) : null;
+  const context = await submissionContext(s);
   const sig = computeSignals(s);
 
   const { data } = await jsonCompletion({
@@ -115,7 +115,7 @@ SUBMISSION
 ${s.submission ? Object.entries(s.submission.fields).map(([k, v]) => `${k}: ${v.slice(0, 3000)}`).join("\n") : "(nothing submitted)"}
 
 PUBLIC REPO DIGEST
-${formatDigest(repo)}
+${context}
 
 HELP ASSISTANT LOG
 ${s.help.map((h, i) => `${i + 1}. [${h.category}${h.refused ? ", refused" : ""}] Q: ${h.question}`).join("\n") || "(no help requested)"}
