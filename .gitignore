@@ -225,3 +225,18 @@ __marimo__/
 # vibecheck
 vibecheck.db
 KILL_SWITCH
+
+# ---- vibecheck (Node / Next.js) ----
+# The Python template above ignores lib/; our TypeScript code lives in web/src/lib.
+!web/src/lib/
+!web/src/lib/**
+node_modules/
+.next/
+out/
+.cache/
+.vercel/
+*.tsbuildinfo
+.DS_Store
+# Secrets: real keys only in web/.env.local
+.env*
+!.env.example

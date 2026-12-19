@@ -1,0 +1,33 @@
+import Link from "next/link";
+
+export default function Home() {
+  return (
+    <main className="mx-auto w-full max-w-4xl flex-1 px-6 py-16">
+      <h1 className="text-4xl font-semibold tracking-tight">vibecheck</h1>
+      <p className="mt-3 max-w-2xl text-lg text-stone-600">
+        Hiring should test how people build with AI, not how well they write resumes.
+      </p>
+
+      <div className="mt-10 grid gap-4 sm:grid-cols-2">
+        <Link
+          href="/candidate"
+          className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm transition hover:border-stone-400"
+        >
+          <div className="text-xs font-medium uppercase tracking-wide text-emerald-700">Live</div>
+          <h2 className="mt-1 text-xl font-semibold">Candidate copilot</h2>
+          <p className="mt-2 text-sm text-stone-600">
+            Your 10 best-fit jobs on hirist — scored against your real profile, with honest verdicts, gaps and
+            recruiter-activity signals.
+          </p>
+        </Link>
+        <div className="rounded-xl border border-dashed border-stone-300 p-6">
+          <div className="text-xs font-medium uppercase tracking-wide text-stone-500">In progress</div>
+          <h2 className="mt-1 text-xl font-semibold text-stone-700">Recruiter screening</h2>
+          <p className="mt-2 text-sm text-stone-500">
+            Invite top candidates to build a prototype with AI, defend it by voice, and get an explained shortlist.
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}
