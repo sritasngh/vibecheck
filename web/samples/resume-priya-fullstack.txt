@@ -1,0 +1,33 @@
+PRIYA SHARMA
+Full Stack Engineer | Bengaluru, India
+priya.sharma.demo@example.com | +91 98765 43210 | github.com/priya-demo
+
+SUMMARY
+Full stack engineer with 4 years of experience building React and Node.js products at a fintech startup.
+Looking to move into AI Engineer / LLM application roles. Interested in fintech and developer tools.
+
+EXPERIENCE
+Software Engineer II, Paylane Technologies (fintech), Bengaluru, Jan 2024 - Present
+- Built a merchant analytics dashboard in React.js and TypeScript used by 12,000 merchants.
+- Designed Node.js and Express REST APIs on PostgreSQL; cut p95 latency from 800 ms to 220 ms with Redis caching.
+- Shipped an internal support assistant using OpenAI APIs, LangChain and a pgvector RAG pipeline; deflected 30% of tier-1 tickets.
+- Set up GitHub Actions CI/CD and Docker deployments on AWS ECS.
+
+Software Engineer, Paylane Technologies, Jul 2022 - Dec 2023
+- Built payment onboarding flows in React.js and Next.js; improved completion rate by 18%.
+- Wrote integration tests with Jest and Playwright.
+
+Software Engineering Intern, Codewell Labs, Jan 2022 - Jun 2022
+- Built internal admin tools with React.
+
+SKILLS
+React.js, Next.js, TypeScript, JavaScript, Node.js, Express.js, PostgreSQL, Redis, MongoDB, Python, FastAPI,
+LangChain, RAG, OpenAI API, pgvector, Docker, AWS, GitHub Actions, Jest, Playwright, REST APIs
+
+PROJECTS
+DocChat - open-source PDF question answering app (Next.js, FastAPI, LangChain, pgvector). 400 GitHub stars.
+
+EDUCATION
+B.Tech, Computer Science, 2022
+
+Expected CTC: 28 LPA | Notice period: 1 month | Open to remote
