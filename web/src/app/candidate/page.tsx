@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import type { Flag, MatchRun, RankedJob, Verdict } from "@/lib/matching/types";
 import type { CandidateInput } from "@/lib/profile/types";
+import { TailorPanel, type Application } from "./tailor-panel";
 
 const SAMPLE_PROFILES = [
   { id: 46292, label: "Backend AI Engineer · 4.8y" },
@@ -53,6 +54,8 @@ export default function CandidatePage() {
   const [run, setRun] = useState<MatchRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [tailoring, setTailoring] = useState<RankedJob[] | null>(null);
+  const [apps, setApps] = useState<Application[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function upload(file: File) {
@@ -83,6 +86,7 @@ export default function CandidatePage() {
     setRun(null);
     setError(null);
     setSelected(new Set());
+    setTailoring(null);
     setStage("profile");
     setStep("results");
     try {
@@ -226,14 +230,36 @@ export default function CandidatePage() {
                   <JobCard key={r.job.id} r={r} selected={selected.has(r.job.id)} onToggle={() => toggle(r.job.id)} />
                 ))}
               </div>
+              {tailoring && profile && (
+                <TailorPanel profile={profile} jobs={tailoring} onClose={() => setTailoring(null)} onApplied={setApps} />
+              )}
+              {apps.length > 0 && (
+                <section className="mt-6 rounded-xl border border-stone-200 bg-white p-4">
+                  <h2 className="font-semibold">My applications</h2>
+                  <ul className="mt-2 divide-y divide-stone-100 text-sm">
+                    {apps.map((a) => (
+                      <li key={a.jobId} className="flex gap-3 py-1.5">
+                        <span className="flex-1">
+                          {a.title} <span className="text-stone-500">· {a.company}</span>
+                        </span>
+                        {a.score !== null && <span className="text-stone-500">{a.score.toFixed(1)}/5</span>}
+                        <span className="text-emerald-700">Submitted · {new Date(a.appliedAt).toLocaleString()}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               <div className="sticky bottom-4 mt-6 flex items-center justify-between rounded-xl border border-stone-200 bg-white p-4 shadow-lg">
                 <span className="text-sm text-stone-600">{selected.size} selected for a tailored resume</span>
                 <button
                   disabled={selected.size === 0}
-                  title="Next part: resume tailoring"
+                  onClick={() => {
+                    setTailoring(run.results.filter((r) => selected.has(r.job.id)));
+                    setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }), 50);
+                  }}
                   className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
                 >
-                  Tailor resume →
+                  Tailor resume{selected.size > 1 ? "s" : ""} →
                 </button>
               </div>
             </>

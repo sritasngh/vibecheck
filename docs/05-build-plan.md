@@ -20,8 +20,8 @@ Two tracks that share one foundation. Each person owns their folders to avoid me
 | # | Part | Status | Notes |
 |---|---|---|---|
 | P1 | **Resume → top 15 jobs** | ✅ done | Upload a resume, set target roles and interests. See "P1 design" below |
-| P2 | **Resume tailoring** | next | Built from the structured profile plus P1's `resume_focus`. HTML resume printed to PDF. A **no-fabrication check** (idea from career-ops): every skill and title on the resume must exist in the profile. |
-| P3 | **Approval-first apply** | | The Hirist MCP is read-only, so applications are simulated and stored in our DB, with a small tracker. |
+| P2 | **Resume tailoring** | ✅ done | Built from the structured profile plus P1's `resume_focus`. HTML resume printed to PDF. A **no-fabrication check** (idea from career-ops): every skill and title on the resume must exist in the profile. |
+| P3 | **Approval-first apply** | ✅ done (simulated, browser-local tracker) | The Hirist MCP is read-only, so applications are simulated and stored in our DB, with a small tracker. |
 | P4 | Skill-gap insights | stretch | `skill_market_insights`: "learn Redux, unlock N more jobs at X LPA". |
 
 ### Recruiter track
@@ -73,3 +73,10 @@ Hirist sample profiles still work as a fallback (`{ candidateId }`).
 - When everything is "skip", tell the candidate what would change that: relocation, remote, or the skills to learn (P4).
 - Scanned (image) PDFs aren't supported. We ask for a text PDF.
 - `resume_focus` and gaps are ready to feed P2.
+
+## P2/P3 design: tailored resume → approve & apply
+
+- `POST /api/tailor { profile, jobId, resumeFocus, gaps }`: one Divyam call (~8s, cached). It rewrites the resume for the job using **only** the profile's facts, and lists the JD keywords the candidate honestly lacks instead of adding them.
+- **Fact check** (`lib/tailor/verify.ts`, idea from career-ops): skills not in the profile are removed, roles at unknown employers are removed, and bullets with numbers not in the resume are dropped. The UI shows "✓ Every fact traced to your resume" or what was removed.
+- **PDF** is generated in the browser (`jsPDF`): one page, single column, ATS-friendly. Email, phone and link are typed on the page and **stay in the browser**: they never reach our server or the AI.
+- **Approve & apply** is recorded locally ("My applications"), because the Hirist MCP is read-only.
