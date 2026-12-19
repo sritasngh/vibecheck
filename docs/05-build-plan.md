@@ -9,7 +9,7 @@ Two tracks that share one foundation. Each person owns their folders to avoid me
 |---|---|---|
 | Shared foundation | both (change with care) | `web/src/lib/hirist`, `web/src/lib/llm`, `web/src/lib/cache.ts` |
 | **Candidate track** | Vandan | `web/src/lib/matching`, `web/src/app/candidate`, `web/src/app/api/match`, `web/src/app/api/candidates` |
-| **Recruiter track** | teammate | `web/src/lib/screening` (new), `web/src/app/recruiter`, `web/src/app/api/recruiter` |
+| **Recruiter track** | teammate (R1, R2) · Vandan (R3–R5 screening) | `web/src/lib/screening`, `web/src/app/screening`, `web/src/app/screen`, `web/src/app/api/screening` (built); `web/src/app/recruiter`, `web/src/app/api/recruiter` (teammate) |
 
 ## Parts
 
@@ -29,9 +29,9 @@ Two tracks that share one foundation. Each person owns their folders to avoid me
 |---|---|---|
 | R1 | **Top candidates for a job** | `match_candidates_to_job` (`only_applicants` true or false). Make the "last 24h" window relative to the data cut-off (2026-12-15). Can reuse P1's pattern: recall → enrich → deterministic score → LLM rubric. |
 | R2 | **Scenario generator** | One scenario per job (LLM, cached), templated by functional-area family. Everyone applying to a job gets the same scenario. |
-| R3 | **Screening session** ✅ built (Vandan, `feat/screening`, see [07](07-screening.md)): round type adapts to the role (build / design / case / interview). | Invite link, 2-hour timer, build brief. Submission: repo link, deployed URL, AI-session transcript. Screening-assistant chat (Divyam) that logs every help request. |
-| R4 | **Voice** ✅ built: turn-based (ElevenLabs TTS + Scribe STT, Divyam picks questions). Live agent is a later upgrade. | ElevenLabs: TTS intro generated once per job; live follow-up agent, ideally using Divyam as a custom LLM. Creator plan has about 275 min/month, so cap the follow-up at 10–15 minutes. |
-| R5 | **Evaluation and HR shortlist** ✅ per-session evaluation built; ranked HR list across candidates is still open. | Score prototype + chat log + help log + voice transcript. **Benchmark against real recruiter outcomes** from `list_applications`. |
+| R3 | **Screening session** ✅ built, see [07](07-screening.md) | Round type adapts to the role (build / design / case / interview). Timed workspace that submits links only, logged help assistant, candidate Screening tab. |
+| R4 | **Voice** ✅ built | Hands-free orb conversation: ElevenLabs TTS + Scribe STT, voice-activity detection for turn-taking, 15 s silence rule. Divyam asks counter-questions. A live duplex agent is a later upgrade. |
+| R5 | **Evaluation and HR shortlist** ✅ scoring built | Fixed rubric (decisions 25, counter-questions 20…), rule-based verdict, signals, auto-scored, ranked list. Still open: a cross-candidate HR export, and benchmarking against `list_applications`. |
 
 ### Shared, later
 - **DB** for invites, sessions, applications and scores. Undecided: SQLite/Turso vs Neon Postgres.

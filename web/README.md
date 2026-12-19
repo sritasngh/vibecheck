@@ -34,14 +34,15 @@ src/app/api/resume      POST multipart resume → profile
 src/app/api/match       POST { profile } or { candidateId }, streams NDJSON progress + result
 src/app/api/candidates  GET, candidate picker
 src/app/candidate       Candidate copilot UI
-src/lib/screening/   AI screening round (see docs/07-screening.md)
-  plan.ts            JD → mode (build/design/case/interview), challenge, rubric; cached per job
-  session.ts         invited → intro → work → followup → completed
-  interviewer.ts     help assistant + adaptive voice follow-up questions
-  evaluate.ts        rubric scores with evidence → shortlist / maybe / reject
+src/lib/screening/   AI screening round (full doc: docs/07-screening.md)
+  plan.ts            JD → mode (build/design/case/interview), challenge, fixed rubric; cached per job
+  session.ts         invited → intro → work → followup → completed; silence rule; auto-evaluate
+  interviewer.ts     help assistant + counter-question voice interviewer
+  evaluate.ts        signals + anchored scores → weighted overall → rule-based verdict
 src/lib/voice/       ElevenLabs TTS (cached) + Scribe STT
-src/app/screening       Recruiter: create invites, list, review + evaluate
-src/app/screen/[id]     Candidate: the timed round
+src/app/candidate/screening  Candidate: Screening tab (shortlisted rounds)
+src/app/screen/[id]     Candidate: the round (conversation.tsx = hands-free voice, orb-shader.ts = WebGL orb)
+src/app/screening       Recruiter: shortlist + invite, ranked list, review
 src/app/api/screening   Screening API
 ```
 
