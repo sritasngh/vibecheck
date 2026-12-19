@@ -2,27 +2,92 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { ScreeningSession } from "@/lib/screening/types";
+import type { Evaluation, ScreeningSession } from "@/lib/screening/types";
 import { MODE_LABEL } from "@/lib/screening/types";
 
-const REC_STYLE = {
-  shortlist: "bg-emerald-600 text-white",
-  maybe: "bg-amber-100 text-amber-900",
-  reject: "bg-stone-200 text-stone-700",
+const VERDICT = {
+  shortlist: { label: "Shortlist", pill: "bg-emerald-600 text-white", dot: "bg-emerald-500" },
+  maybe: { label: "Maybe", pill: "bg-amber-100 text-amber-900", dot: "bg-amber-500" },
+  reject: { label: "Reject", pill: "bg-stone-200 text-stone-700", dot: "bg-red-500" },
 } as const;
 
 const mins = (a: string | null, b: string | null) =>
   a && b ? `${Math.round((Date.parse(b) - Date.parse(a)) / 60_000)} min` : "–";
 
-function Card({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
+/** Colour by strength: the only colour on the page besides the verdict. */
+const tone = (score10: number) => (score10 >= 7 ? "bg-emerald-500" : score10 >= 5 ? "bg-amber-500" : "bg-red-500");
+
+function Bar({ value, max = 10, muted = false }: { value: number; max?: number; muted?: boolean }) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white p-6">
-      <div className="flex items-baseline justify-between gap-4">
-        <h2 className="font-semibold">{title}</h2>
-        {right}
+    <div className="h-1 w-full overflow-hidden rounded-full bg-stone-200">
+      <div className={`h-full rounded-full ${muted ? "bg-stone-300" : tone((value / max) * 10)}`} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+/** Editorial section: small label on the left, content on the right. */
+function Section({ label, aside, children }: { label: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-4 border-t border-stone-200 py-9 md:grid-cols-[168px_minmax(0,1fr)] md:gap-10">
+      <div>
+        <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-stone-500">{label}</h2>
+        {aside && <div className="mt-2 text-xs leading-relaxed text-stone-400">{aside}</div>}
       </div>
-      <div className="mt-3">{children}</div>
+      <div className="min-w-0">{children}</div>
     </section>
+  );
+}
+
+function Stat({ label, value, warn = false }: { label: string; value: React.ReactNode; warn?: boolean }) {
+  return (
+    <div>
+      <div className="text-[11px] uppercase tracking-wide text-stone-400">{label}</div>
+      <div className={`mt-1 font-mono text-lg ${warn ? "text-amber-700" : "text-ink"}`}>{value}</div>
+    </div>
+  );
+}
+
+/** One scored line: label + weight, bar + score, evidence underneath. */
+function ScoreRow({ label, weight, score, evidence, off = false }: { label: string; weight: number; score: number; evidence: string; off?: boolean }) {
+  return (
+    <li className={`grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] ${off ? "opacity-55" : ""}`}>
+      <div>
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="font-medium">{label}</span>
+          <span className={`font-mono text-sm ${off ? "text-stone-400" : ""}`}>{off ? "n/a" : `${score}/10`}</span>
+        </div>
+        <div className="mt-2 flex items-center gap-3">
+          <Bar value={off ? 0 : score} muted={off} />
+          <span className={`shrink-0 font-mono text-[11px] text-stone-400 ${off ? "line-through" : ""}`}>{weight}%</span>
+        </div>
+      </div>
+      <p className={`text-sm leading-relaxed text-stone-600 ${off ? "italic" : ""}`}>{evidence}</p>
+    </li>
+  );
+}
+
+function Composition({ blend }: { blend: NonNullable<Evaluation["blend"]> }) {
+  const parts = [
+    { label: "Thinking rubric", ...blend.rubric },
+    ...(blend.code ? [{ label: "Code", ...blend.code }] : []),
+    ...(blend.followups ? [{ label: "Follow-up answers", ...blend.followups }] : []),
+  ].filter((p) => p.weight > 0);
+  return (
+    <div className="grid gap-5 sm:grid-cols-3">
+      {parts.map((p) => (
+        <div key={p.label}>
+          <div className="flex items-baseline justify-between text-sm">
+            <span className="text-stone-600">{p.label}</span>
+            <span className="font-mono">{p.score}</span>
+          </div>
+          <div className="mt-2">
+            <Bar value={p.score} max={100} />
+          </div>
+          <div className="mt-1.5 font-mono text-[11px] text-stone-400">weight {p.weight}%</div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -56,231 +121,273 @@ export function ReviewApp({ reviewId }: { reviewId: string }) {
 
   const { plan, evaluation: ev } = s;
   const helpCats = s.help.reduce<Record<string, number>>((a, h) => ((a[h.category] = (a[h.category] ?? 0) + 1), a), {});
+  const v = ev ? VERDICT[ev.recommendation] : null;
+  const turnScores = ev?.followups?.turns ?? [];
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 space-y-6 px-6 py-10">
-      <div>
-        <Link href="/screening" className="text-sm text-stone-500 hover:underline">
-          ← All sessions
-        </Link>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">{s.candidate.name}</h1>
-        <p className="mt-1 text-stone-600">
-          {plan.job.title} · {plan.job.company ?? "?"} · <b>{MODE_LABEL[plan.mode]}</b> · status <b>{s.status}</b>
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2 text-xs">
-          <span className="rounded-full bg-stone-100 px-3 py-1">Session time: {mins(s.startedAt, s.completedAt ?? s.submission?.at ?? null)}</span>
-          {plan.mode !== "interview" && (
-            <span className="rounded-full bg-stone-100 px-3 py-1">Work time: {mins(s.workStartedAt, s.submission?.at ?? null)} / {plan.durationMin} min</span>
-          )}
-          <span className="rounded-full bg-stone-100 px-3 py-1">
-            Help requests: {s.help.length}
-            {s.help.length ? ` (${Object.entries(helpCats).map(([k, v]) => `${k} ${v}`).join(", ")})` : ""}
-          </span>
-          {s.submission?.late && <span className="rounded-full bg-red-100 px-3 py-1 text-red-800">Submitted late</span>}
-          {s.submission?.autoSubmitted && <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-900">Auto-submitted at timeout</span>}
+    <main className="mx-auto w-full max-w-5xl flex-1 px-6 pb-20 pt-10">
+      {/* ------------------------------------------------------------ header */}
+      <Link href="/screening" className="text-sm text-stone-500 transition hover:text-ink">
+        ← All sessions
+      </Link>
+      <header className="mt-6 grid gap-8 pb-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+        <div className="min-w-0">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-stone-500">
+            {MODE_LABEL[plan.mode]} · {plan.job.company ?? "Hirist"}
+            {s.demo?.kind === "sample" && " · sample candidate"}
+          </p>
+          <h1 className="mt-3 text-5xl text-ink sm:text-6xl">{s.candidate.name}</h1>
+          <p className="mt-3 text-stone-600">{plan.job.title}</p>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-stone-500">
+            <span>
+              Status <span className="text-ink">{s.status}</span>
+            </span>
+            <span>
+              Session <span className="text-ink">{mins(s.startedAt, s.completedAt ?? s.submission?.at ?? null)}</span>
+            </span>
+            {plan.mode !== "interview" && (
+              <span>
+                Work <span className="text-ink">{mins(s.workStartedAt, s.submission?.at ?? null)}</span> of {plan.durationMin} min
+              </span>
+            )}
+            <span>
+              Help <span className="text-ink">{s.help.length}</span>
+              {s.help.length ? ` (${Object.entries(helpCats).map(([k, n]) => `${k.replace("_", " ")} ${n}`).join(", ")})` : ""}
+            </span>
+            {s.submission?.late && <span className="text-red-700">Submitted late</span>}
+            {s.submission?.autoSubmitted && <span className="text-amber-700">Auto-submitted at timeout</span>}
+          </div>
         </div>
-      </div>
 
-      <Card
-        title="AI evaluation"
-        right={
+        <div className="md:text-right">
+          {ev && v ? (
+            <>
+              <div className="flex items-baseline gap-2 md:justify-end">
+                <span className="font-display text-7xl leading-none text-ink">{ev.overall}</span>
+                <span className="text-stone-400">/ 100</span>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2 md:justify-end">
+                <span className={`rounded-full px-3 py-1 text-sm font-medium ${v.pill}`}>{v.label}</span>
+                <span className="rounded-full border border-stone-200 px-3 py-1 text-sm text-stone-600">{ev.confidence} confidence</span>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-stone-500">Not evaluated yet</p>
+          )}
           <button
             type="button"
             onClick={evaluate}
             disabled={evaluating}
-            className="rounded-full bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="mt-4 text-sm text-stone-500 underline-offset-4 transition hover:text-ink hover:underline disabled:opacity-50"
           >
-            {evaluating ? "Evaluating… (~45s)" : ev ? "Re-evaluate" : "Evaluate"}
+            {evaluating ? "Evaluating… (~45s)" : ev ? "Re-evaluate" : "Evaluate now"}
           </button>
-        }
-      >
-        {error && <p className="mb-3 text-sm text-red-700">{error}</p>}
-        {!ev ? (
-          <p className="text-sm text-stone-500">Not evaluated yet. Run it once the candidate has finished.</p>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-4xl font-semibold">{ev.overall}</span>
-              <span className="text-stone-400">/ 100</span>
-              <span className={`rounded-full px-3 py-1 text-sm font-semibold ${REC_STYLE[ev.recommendation]}`}>{ev.recommendation}</span>
-              {ev.confidence && <span className="rounded-full bg-stone-100 px-3 py-1 text-sm">confidence: {ev.confidence}</span>}
-              <span className="rounded-full bg-stone-100 px-3 py-1 text-sm">help dependence: {ev.help_dependence}</span>
-            </div>
-            {ev.recommendationReason && <p className="text-sm text-stone-500">Why: {ev.recommendationReason}</p>}
-            {ev.blend && (
-              <div className="flex flex-wrap gap-2 text-xs">
-                <span className="rounded-full bg-indigo-50 px-3 py-1 text-indigo-900">
-                  Thinking rubric {ev.blend.rubric.score} × {ev.blend.rubric.weight}%
-                </span>
-                {ev.blend.code && (
-                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-indigo-900">
-                    Code {ev.blend.code.score} × {ev.blend.code.weight}%
-                  </span>
-                )}
-                {ev.blend.followups && (
-                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-indigo-900">
-                    Follow-up answers {ev.blend.followups.score} × {ev.blend.followups.weight}%
-                  </span>
-                )}
-              </div>
+          {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+        </div>
+      </header>
+
+      {ev && (
+        <>
+          {/* ------------------------------------------------------------ verdict */}
+          <Section label="Verdict" aside={<>help dependence: {ev.help_dependence}</>}>
+            <p className="font-display text-2xl leading-snug text-ink sm:text-[28px]">{ev.headline}</p>
+            {ev.recommendationReason && (
+              <p className="mt-4 flex items-center gap-2 text-sm text-stone-500">
+                <span className={`h-1.5 w-1.5 rounded-full ${v!.dot}`} />
+                {ev.recommendationReason}
+              </p>
             )}
-            <p className="text-stone-800">{ev.headline}</p>
             {ev.red_flags && ev.red_flags.length > 0 && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
-                <b>Red flags:</b>
-                <ul className="mt-1 list-disc pl-5">
+              <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                <div className="font-medium">{ev.critical_red_flag ? "Critical red flag" : "Red flags"}</div>
+                <ul className="mt-1.5 list-disc space-y-1 pl-5">
                   {ev.red_flags.map((f, i) => (
                     <li key={i}>{f}</li>
                   ))}
                 </ul>
               </div>
             )}
-            {ev.signals && (
-              <div className="flex flex-wrap gap-2 text-xs text-stone-600">
-                <span className="rounded-full bg-stone-100 px-2.5 py-1">answers {ev.signals.answers - ev.signals.noAnswers}/{ev.signals.answers}</span>
-                <span className={`rounded-full px-2.5 py-1 ${ev.signals.noAnswers ? "bg-amber-100 text-amber-900" : "bg-stone-100"}`}>
-                  silent / skipped: {ev.signals.noAnswers}
-                </span>
-                <span className="rounded-full bg-stone-100 px-2.5 py-1">median start: {ev.signals.medianLatencySec ?? "–"}s</span>
-                <span className={`rounded-full px-2.5 py-1 ${ev.signals.slowStarts >= 2 ? "bg-amber-100 text-amber-900" : "bg-stone-100"}`}>
-                  slow starts (&gt;8s): {ev.signals.slowStarts}
-                </span>
-                <span className="rounded-full bg-stone-100 px-2.5 py-1">typed: {ev.signals.typedAnswers}</span>
-                <span className="rounded-full bg-stone-100 px-2.5 py-1">
-                  help: {ev.signals.helpTotal} ({ev.signals.helpSolutionRequests} asked for the solution)
-                </span>
+            {ev.blend && (
+              <div className="mt-8">
+                <Composition blend={ev.blend} />
               </div>
             )}
-            <table className="w-full text-sm">
-              <tbody>
-                {ev.rubric.map((r, i) =>
-                  r.assessed === false ? (
-                    <tr key={i} className="border-t border-stone-100 align-top text-stone-400">
-                      <td className="py-2 pr-3 font-medium">
-                        {r.criterion} <span className="font-normal line-through">{r.weight}%</span>
-                      </td>
-                      <td className="w-16 py-2 pr-3 text-xs">not assessed</td>
-                      <td className="py-2 italic">{r.evidence}</td>
-                    </tr>
-                  ) : (
-                    <tr key={i} className="border-t border-stone-100 align-top">
-                      <td className="py-2 pr-3 font-medium">
-                        {r.criterion} <span className="font-normal text-stone-400">{r.weight}%</span>
-                      </td>
-                      <td className="w-16 py-2 pr-3 font-semibold">{r.score}/10</td>
-                      <td className="py-2 text-stone-600">{r.evidence}</td>
-                    </tr>
-                  ),
-                )}
-              </tbody>
-            </table>
-            {ev.code && (
-              <div>
-                <h3 className="text-sm font-semibold">
-                  Code review: {ev.code.overall}/100{" "}
-                  <span className="font-normal text-stone-400">
-                    ({ev.code.source === "archive" ? "read from the uploaded files" : "from the public repo digest only"})
-                  </span>
-                </h3>
-                <p className="mt-1 text-sm text-stone-600">{ev.code.summary}</p>
-                <table className="mt-2 w-full text-sm">
-                  <tbody>
-                    {ev.code.params.map((p) => (
-                      <tr key={p.key} className="border-t border-stone-100 align-top">
-                        <td className="py-2 pr-3 font-medium">
-                          {p.label} <span className="font-normal text-stone-400">{p.weight}%</span>
-                        </td>
-                        <td className="w-16 py-2 pr-3 font-semibold">{p.score}/10</td>
-                        <td className="py-2 text-stone-600">{p.evidence}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          </Section>
+
+          {/* ------------------------------------------------------------ signals */}
+          {ev.signals && (
+            <Section label="Signals" aside="Measured, not judged by the AI">
+              <div className="grid grid-cols-3 gap-6 sm:grid-cols-6">
+                <Stat label="Answered" value={`${ev.signals.answers - ev.signals.noAnswers}/${ev.signals.answers}`} />
+                <Stat label="Silent" value={ev.signals.noAnswers} warn={ev.signals.noAnswers > 0} />
+                <Stat label="Median start" value={`${ev.signals.medianLatencySec ?? "–"}s`} />
+                <Stat label="Slow starts" value={ev.signals.slowStarts} warn={ev.signals.slowStarts >= 2} />
+                <Stat label="Typed" value={ev.signals.typedAnswers} />
+                <Stat label="Help" value={`${ev.signals.helpTotal}`} warn={ev.signals.helpSolutionRequests > 0} />
               </div>
-            )}
-            {ev.followups && (
+              {ev.signals.helpSolutionRequests > 0 && (
+                <p className="mt-3 text-xs text-amber-700">{ev.signals.helpSolutionRequests} help request(s) asked for the solution</p>
+              )}
+            </Section>
+          )}
+
+          {/* ------------------------------------------------------------ skills */}
+          <Section label="Thinking" aside="Fixed skills and weights; skills never probed are left out">
+            <ul className="-my-4 divide-y divide-stone-200">
+              {ev.rubric.map((r, i) => (
+                <ScoreRow key={i} label={r.criterion} weight={r.weight} score={r.score} evidence={r.evidence} off={r.assessed === false} />
+              ))}
+            </ul>
+          </Section>
+
+          {/* ------------------------------------------------------------ code */}
+          {ev.code && (
+            <Section
+              label="Code"
+              aside={
+                <>
+                  <span className="font-mono text-base text-ink">{ev.code.overall}</span>/100
+                  <br />
+                  {ev.code.source === "archive" ? "Read from the uploaded files" : "From the public repo digest"}
+                </>
+              }
+            >
+              <p className="text-sm leading-relaxed text-stone-700">{ev.code.summary}</p>
+              <ul className="mt-2 divide-y divide-stone-200">
+                {ev.code.params.map((p) => (
+                  <ScoreRow key={p.key} label={p.label} weight={p.weight} score={p.score} evidence={p.evidence} />
+                ))}
+              </ul>
+            </Section>
+          )}
+
+          {/* ------------------------------------------------------------ strengths */}
+          <Section label="Summary">
+            <div className="grid gap-8 sm:grid-cols-2">
               <div>
-                <h3 className="text-sm font-semibold">Follow-up answers: {ev.followups.overall}/100</h3>
-                <ol className="mt-2 space-y-3 text-sm">
-                  {ev.followups.turns.map((t, i) => (
-                    <li key={i} className="rounded-xl border border-stone-100 p-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="font-medium">
-                          Q{i + 1}
-                          {t.kind ? <span className="font-normal text-stone-400"> · {t.kind}</span> : null}: {t.question}
-                        </p>
-                        <span className="shrink-0 font-semibold">{t.score}/10</span>
-                      </div>
-                      <p className="mt-1 text-stone-600">{t.noAnswer ? <i>No answer</i> : t.answer}</p>
-                      <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                        {t.scores.map((x) => (
-                          <span key={x.key} className="rounded-full bg-stone-100 px-2 py-0.5">
-                            {x.label} {x.score}
+                <h3 className="text-sm font-medium text-emerald-700">Strengths</h3>
+                <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-stone-700">
+                  {ev.strengths.map((x, i) => (
+                    <li key={i} className="flex gap-2.5">
+                      <span className="mt-0.5 text-emerald-600">+</span>
+                      {x}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3 className="text-sm font-medium text-red-700">Concerns</h3>
+                <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-stone-700">
+                  {ev.concerns.length === 0 && <li className="text-stone-400">None noted</li>}
+                  {ev.concerns.map((x, i) => (
+                    <li key={i} className="flex gap-2.5">
+                      <span className="mt-0.5 text-red-600">−</span>
+                      {x}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <dl className="mt-8 grid gap-6 border-t border-stone-200 pt-6 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-stone-400">AI collaboration</dt>
+                <dd className="mt-1.5 leading-relaxed text-stone-700">{ev.ai_collaboration}</dd>
+              </div>
+              <div>
+                <dt className="text-stone-400">Ownership check (voice)</dt>
+                <dd className="mt-1.5 leading-relaxed text-stone-700">{ev.ownership_check}</dd>
+              </div>
+            </dl>
+          </Section>
+        </>
+      )}
+
+      {/* ------------------------------------------------------------ conversation */}
+      <Section
+        label={plan.mode === "interview" ? "Interview" : "Follow-up"}
+        aside={ev?.followups ? <>Answers scored <span className="font-mono text-ink">{ev.followups.overall}</span>/100</> : undefined}
+      >
+        {s.followup.length === 0 ? (
+          <p className="text-sm text-stone-500">Not started.</p>
+        ) : (
+          <ol className="relative space-y-8 border-l border-stone-200 pl-6">
+            {s.followup.map((t, i) => {
+              const sc = turnScores[i];
+              const pushy = t.kind === "counter" || t.kind === "constraint_change";
+              return (
+                <li key={i} className="relative">
+                  <span
+                    className={`absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-paper ${pushy ? "bg-indigo-500" : "bg-stone-400"}`}
+                    aria-hidden
+                  />
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-mono text-stone-400">Q{i + 1}</span>
+                    {t.kind && (
+                      <span className={`rounded-full px-2 py-0.5 font-medium ${pushy ? "bg-indigo-100 text-indigo-800" : "bg-stone-100 text-stone-600"}`}>
+                        {t.kind.replace("_", " ")}
+                      </span>
+                    )}
+                    {sc && <span className="ml-auto font-mono text-sm text-ink">{sc.score}/10</span>}
+                  </div>
+                  <p className="mt-2 font-medium leading-snug text-ink">{t.question}</p>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-stone-600">
+                    {t.answer === null ? <span className="text-stone-400">Awaiting answer</span> : t.noAnswer ? <i className="text-amber-700">No answer</i> : t.answer}
+                  </p>
+                  {t.answer !== null && (
+                    <p className={`mt-1.5 text-xs ${t.noAnswer ? "text-amber-700" : "text-stone-400"}`}>
+                      {t.noAnswer
+                        ? `Silent for ${t.latencySec ?? "?"}s, moved on`
+                        : `${t.inputMode === "voice" ? `Spoken · ${t.answerSec ?? "?"}s` : "Typed"}${t.latencySec != null ? ` · started after ${t.latencySec}s` : ""}`}
+                    </p>
+                  )}
+                  {sc && (
+                    <div className="mt-3 rounded-lg bg-stone-50 px-3 py-2.5">
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500">
+                        {sc.scores.map((x) => (
+                          <span key={x.key}>
+                            {x.label} <span className="font-mono text-ink">{x.score}</span>
                           </span>
                         ))}
                       </div>
-                      <p className="mt-1 text-xs text-stone-500">{t.verdict}</p>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <h3 className="text-sm font-semibold text-emerald-800">Strengths</h3>
-                <ul className="mt-1 list-disc pl-5 text-sm text-stone-700">{ev.strengths.map((x, i) => <li key={i}>{x}</li>)}</ul>
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-red-800">Concerns</h3>
-                <ul className="mt-1 list-disc pl-5 text-sm text-stone-700">{ev.concerns.map((x, i) => <li key={i}>{x}</li>)}</ul>
-              </div>
-            </div>
-            <p className="text-sm">
-              <b>AI collaboration:</b> {ev.ai_collaboration}
-            </p>
-            <p className="text-sm">
-              <b>Ownership check (voice):</b> {ev.ownership_check}
-            </p>
-          </div>
-        )}
-      </Card>
-
-      <Card title="Voice introduction">
-        <p className="whitespace-pre-line text-sm text-stone-700">{s.intro?.transcript ?? "Not recorded yet."}</p>
-        {s.intro && <p className="mt-2 text-xs text-stone-400">{s.intro.inputMode === "voice" ? `spoken · ${s.intro.sec ?? "?"}s` : "typed"}</p>}
-      </Card>
-
-      {plan.challenge && (
-        <Card title={`Challenge: ${plan.challenge.title}`}>
-          <p className="whitespace-pre-line text-sm text-stone-600">{plan.challenge.scenario}</p>
-          <ol className="mt-3 list-decimal pl-5 text-sm text-stone-600">
-            {plan.challenge.tasks.map((t, i) => (
-              <li key={i}>{t}</li>
-            ))}
+                      {sc.verdict && <p className="mt-1.5 text-xs leading-relaxed text-stone-500">{sc.verdict}</p>}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ol>
-        </Card>
-      )}
+        )}
+      </Section>
 
+      {/* ------------------------------------------------------------ intro */}
+      <Section
+        label="Introduction"
+        aside={s.intro ? (s.intro.inputMode === "voice" ? `Spoken · ${s.intro.sec ?? "?"}s` : s.intro.inputMode === "none" ? "Stayed silent" : "Typed") : undefined}
+      >
+        <p className="whitespace-pre-line text-sm leading-relaxed text-stone-700">{s.intro?.transcript ?? "Not recorded yet."}</p>
+      </Section>
+
+      {/* ------------------------------------------------------------ work */}
       {plan.challenge && (
-        <Card title="Submission">
+        <Section label="Submission" aside={s.submission ? `Submitted ${new Date(s.submission.at).toLocaleTimeString()}` : undefined}>
           {!s.submission ? (
             <p className="text-sm text-stone-500">Nothing submitted yet.</p>
           ) : (
-            <dl className="space-y-3 text-sm">
+            <dl className="grid gap-5 text-sm sm:grid-cols-2">
               {plan.challenge.deliverables.map((d) => {
-                const v = s.submission!.fields[d.key];
+                const val = s.submission!.fields[d.key];
                 return (
-                  <div key={d.key}>
-                    <dt className="font-medium">{d.label}</dt>
-                    <dd className="mt-0.5 whitespace-pre-line break-words text-stone-700">
-                      {!v ? (
+                  <div key={d.key} className="min-w-0">
+                    <dt className="text-stone-400">{d.label}</dt>
+                    <dd className="mt-1 whitespace-pre-line break-words">
+                      {!val ? (
                         <span className="text-stone-400">–</span>
-                      ) : /^https?:\/\//.test(v.trim()) ? (
-                        <a href={v.trim()} target="_blank" rel="noreferrer noopener" className="text-indigo-700 underline">
-                          {v.trim()}
+                      ) : /^https?:\/\//.test(val.trim()) ? (
+                        <a href={val.trim()} target="_blank" rel="noreferrer noopener" className="text-indigo-700 underline-offset-4 hover:underline">
+                          {val.trim().replace(/^https?:\/\//, "")} ↗
                         </a>
                       ) : (
-                        v
+                        <span className="text-stone-700">{val}</span>
                       )}
                     </dd>
                   </div>
@@ -288,80 +395,60 @@ export function ReviewApp({ reviewId }: { reviewId: string }) {
               })}
             </dl>
           )}
-        </Card>
+        </Section>
+      )}
+
+      {plan.challenge && (
+        <Section label="Challenge">
+          <h3 className="text-lg font-medium tracking-tight">{plan.challenge.title}</h3>
+          <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-stone-600">{plan.challenge.scenario}</p>
+          <ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm text-stone-600">
+            {plan.challenge.tasks.map((t, i) => (
+              <li key={i}>{t}</li>
+            ))}
+          </ol>
+        </Section>
       )}
 
       {plan.mode !== "interview" && (
-        <Card title={`Help assistant log (${s.help.length})`}>
+        <Section label="Help log" aside={`${s.help.length} request${s.help.length === 1 ? "" : "s"}`}>
           {s.help.length === 0 ? (
             <p className="text-sm text-stone-500">No help requested.</p>
           ) : (
-            <ol className="space-y-3 text-sm">
+            <ol className="space-y-5 text-sm">
               {s.help.map((h, i) => (
-                <li key={i} className="rounded-xl bg-stone-50 p-3">
-                  <div className="text-xs text-stone-400">
-                    {new Date(h.at).toLocaleTimeString()} · {h.category}
-                    {h.refused ? " · refused" : ""}
+                <li key={i}>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
+                    <span className="font-mono">{new Date(h.at).toLocaleTimeString()}</span>
+                    <span>· {h.category.replace("_", " ")}</span>
+                    {h.refused && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900">refused</span>}
                   </div>
-                  <div className="mt-1 font-medium">{h.question}</div>
-                  <div className="mt-1 text-stone-600">{h.reply}</div>
+                  <p className="mt-1 font-medium text-ink">{h.question}</p>
+                  <p className="mt-1 leading-relaxed text-stone-600">{h.reply}</p>
                 </li>
               ))}
             </ol>
           )}
-        </Card>
+        </Section>
       )}
 
-      <Card title={plan.mode === "interview" ? "Voice interview" : "Voice follow-up"}>
-        {s.followup.length === 0 ? (
-          <p className="text-sm text-stone-500">Not started.</p>
-        ) : (
-          <ol className="space-y-4 text-sm">
-            {s.followup.map((t, i) => (
+      {/* ------------------------------------------------------------ design */}
+      <Section label="Round design" aside="Hidden from the candidate">
+        <p className="text-sm leading-relaxed text-stone-600">
+          <span className="text-ink">Why {MODE_LABEL[plan.mode].toLowerCase()}:</span> {plan.mode_reason}
+        </p>
+        <details className="group mt-4 text-sm">
+          <summary className="cursor-pointer text-stone-500 transition hover:text-ink">Rubric and what good looks like for this job</summary>
+          <ul className="mt-3 space-y-3 text-stone-600">
+            {plan.rubric.map((r, i) => (
               <li key={i}>
-                <div className="font-medium">
-                  Q{i + 1}.{" "}
-                  {t.kind && (
-                    <span
-                      className={`mr-1 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
-                        t.kind === "counter" || t.kind === "constraint_change" ? "bg-violet-100 text-violet-800" : "bg-stone-100 text-stone-600"
-                      }`}
-                    >
-                      {t.kind.replace("_", " ")}
-                    </span>
-                  )}
-                  {t.question}
-                </div>
-                <div className="mt-1 whitespace-pre-line text-stone-700">{t.answer ?? <span className="text-stone-400">awaiting answer</span>}</div>
-                {t.answer && (
-                  <div className={`mt-0.5 text-xs ${t.noAnswer ? "font-medium text-amber-700" : "text-stone-400"}`}>
-                    {t.noAnswer
-                      ? `silent for ${t.latencySec ?? "?"}s: moved on`
-                      : `${t.inputMode === "voice" ? `spoken · ${t.answerSec ?? "?"}s` : "typed"}${t.latencySec != null ? ` · started after ${t.latencySec}s` : ""}`}
-                  </div>
-                )}
+                <span className="text-ink">{r.criterion}</span> <span className="font-mono text-xs text-stone-400">{r.weight}%</span>
+                <p className="mt-0.5 leading-relaxed">{r.look_for}</p>
               </li>
             ))}
-          </ol>
-        )}
-      </Card>
-
-      <Card title="How this round was designed">
-        <p className="text-sm text-stone-600">
-          <b>Why {MODE_LABEL[plan.mode].toLowerCase()}:</b> {plan.mode_reason}
-        </p>
-        <h3 className="mt-4 text-sm font-semibold">Rubric (fixed weights, hidden from candidate)</h3>
-        <ul className="mt-1 space-y-1 text-sm text-stone-600">
-          {plan.rubric.map((r, i) => (
-            <li key={i}>
-              <b>
-                {r.criterion} ({r.weight}%)
-              </b>
-              : {r.look_for}
-            </li>
-          ))}
-        </ul>
-      </Card>
+          </ul>
+        </details>
+      </Section>
     </main>
   );
 }

@@ -112,10 +112,7 @@ export default function ScreeningAdmin() {
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12">
-      <Link href="/" className="text-sm text-stone-500 hover:underline">
-        ← vibecheck
-      </Link>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">AI screening rounds</h1>
+      <h1 className="text-3xl font-semibold tracking-tight">AI screening rounds</h1>
       <p className="mt-2 max-w-2xl text-stone-600">
         Pick a Hirist job. We read the JD and choose the round: a <b>build</b> challenge for engineers, a <b>design</b> challenge
         for designers, a written <b>case</b> for PMs and analysts, or a <b>voice interview</b> when there&apos;s nothing to build.
@@ -190,7 +187,7 @@ export default function ScreeningAdmin() {
           </span>
         </label>
         <div className="sm:col-span-2">
-          <button disabled={busy} className="rounded-full bg-indigo-600 px-6 py-2.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+          <button disabled={busy} className="rounded-full bg-ink px-6 py-2.5 font-semibold text-white hover:bg-stone-800 disabled:opacity-50">
             {busy ? "Reading the JD and designing the round… (~20s first time)" : "Shortlist & send invite"}
           </button>
           {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
@@ -269,7 +266,7 @@ export default function ScreeningAdmin() {
                 <td className="px-4 py-2">{r.helpCount}</td>
                 <td className="px-4 py-2">
                   {r.overall !== null ? (
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.recommendation === "shortlist" ? "bg-emerald-600 text-white" : r.recommendation === "maybe" ? "bg-amber-100 text-amber-900" : "bg-stone-200 text-stone-700"}`}>
+                    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${r.recommendation === "shortlist" ? "bg-emerald-600 text-white" : r.recommendation === "maybe" ? "bg-amber-100 text-amber-900" : "bg-stone-200 text-stone-700"}`}>
                       {r.overall} · {r.recommendation}
                     </span>
                   ) : r.status === "completed" ? (

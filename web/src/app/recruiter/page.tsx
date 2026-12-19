@@ -589,7 +589,7 @@ function InviteToScreening({ jobId, top }: { jobId: number; top: Ranked[] }) {
         <button
           onClick={invite}
           disabled={busy || top.length === 0}
-          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+          className="rounded-md bg-ink px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
         >
           {busy ? "Creating screening rounds…" : `Invite top ${top.length} to AI screening →`}
         </button>

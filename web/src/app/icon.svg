@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="warm" cx="0.3" cy="0.72" r="0.55">
+      <stop offset="0" stop-color="#e0705a"/>
+      <stop offset="1" stop-color="#e0705a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rim" cx="0.2" cy="0.88" r="0.36">
+      <stop offset="0" stop-color="#a5a9ff"/>
+      <stop offset="1" stop-color="#a5a9ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shade" cx="0.72" cy="0.26" r="0.62">
+      <stop offset="0" stop-color="#0d0605"/>
+      <stop offset="1" stop-color="#0d0605" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spec" cx="0.36" cy="0.6" r="0.16">
+      <stop offset="0" stop-color="#ffd9c9" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffd9c9" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="#2a120c"/>
+  <circle cx="32" cy="32" r="30" fill="url(#warm)"/>
+  <circle cx="32" cy="32" r="30" fill="url(#rim)"/>
+  <circle cx="32" cy="32" r="30" fill="url(#shade)"/>
+  <circle cx="32" cy="32" r="30" fill="url(#spec)"/>
+</svg>

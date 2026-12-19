@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CandidateView, Deliverable, HelpEntry } from "@/lib/screening/types";
 import { MODE_LABEL, NO_START_SEC } from "@/lib/screening/types";
+import { ThemeToggle } from "../../theme-toggle";
 import { prepareMic, releaseMic, unlockAudio, VoiceTurn } from "./conversation";
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -111,6 +112,7 @@ export function ScreenApp({ id }: { id: string }) {
             <input type="checkbox" checked={ptt} onChange={(e) => setPtt(e.target.checked)} className="accent-indigo-600" />
             Hold to talk
           </label>
+          <ThemeToggle />
           {showTimer && (
             <span
               className={`rounded-full px-3 py-1 font-mono text-sm font-semibold ${
@@ -184,7 +186,7 @@ function Stepper({ status, mode }: { status: CandidateView["status"]; mode: Cand
             {i > 0 && <span className="text-stone-300">→</span>}
             <span
               className={`rounded-full px-2 py-0.5 ${
-                state === "now" ? "bg-indigo-600 text-white" : state === "done" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-500"
+                state === "now" ? "bg-ink text-white" : state === "done" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-500"
               }`}
             >
               {state === "done" ? "✓ " : ""}
@@ -253,7 +255,7 @@ function Welcome({ view, busy, ptt, onStart }: { view: CandidateView; busy: bool
             if (ok) onStart();
             else setMic("blocked");
           }}
-          className="rounded-full bg-indigo-600 px-7 py-2.5 font-semibold text-white shadow hover:bg-indigo-700 disabled:opacity-50"
+          className="rounded-full bg-ink px-7 py-2.5 font-semibold text-white shadow hover:bg-stone-800 disabled:opacity-50"
         >
           {busy ? "Starting…" : asking ? "Allow microphone access…" : "Allow mic & start the round"}
         </button>
@@ -457,7 +459,7 @@ function Workspace({
           onClick={() => {
             if (confirm("Submit your work? You can't edit it afterwards; the voice follow-up starts next.")) void submit(false);
           }}
-          className="mt-6 w-full rounded-full bg-indigo-600 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+          className="mt-6 w-full rounded-full bg-ink py-3 font-semibold text-white hover:bg-stone-800 disabled:opacity-40"
         >
           {submitting ? "Submitting… preparing your follow-up questions" : "Submit & start voice follow-up"}
         </button>
@@ -536,7 +538,7 @@ function Assistant({ id, initial }: { id: string; initial: HelpEntry[] }) {
         {log.length === 0 && !pending && <p className="text-stone-400">No questions yet.</p>}
         {log.map((h, i) => (
           <div key={i} className="space-y-2">
-            <div className="ml-6 rounded-xl bg-indigo-600 px-3 py-2 text-white">{h.question}</div>
+            <div className="ml-6 rounded-xl bg-ink px-3 py-2 text-white">{h.question}</div>
             <div className={`mr-6 rounded-xl px-3 py-2 ${h.refused ? "bg-amber-50 text-amber-900" : "bg-stone-100 text-stone-800"}`}>
               {h.reply}
             </div>
@@ -544,7 +546,7 @@ function Assistant({ id, initial }: { id: string; initial: HelpEntry[] }) {
         ))}
         {pending && (
           <div className="space-y-2">
-            <div className="ml-6 rounded-xl bg-indigo-600 px-3 py-2 text-white">{pending}</div>
+            <div className="ml-6 rounded-xl bg-ink px-3 py-2 text-white">{pending}</div>
             <div className="mr-6 animate-pulse rounded-xl bg-stone-100 px-3 py-2 text-stone-400">Thinking…</div>
           </div>
         )}

@@ -3,10 +3,109 @@
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-instrument-serif);
+}
+
+/*
+ * Design tokens. Minimal and warm: paper background, ink text, one quiet accent
+ * (iris, from the orb's lavender rim) and the orb's coral for warmth.
+ * The indigo scale is remapped to iris so every page picks it up without edits.
+ */
+@theme {
+  --color-paper: #f8f7f4;
+  --color-ink: #191817;
+  --color-coral: #d8654a;
+
+  --color-indigo-50: #f4f4fe;
+  --color-indigo-100: #e9e9fc;
+  --color-indigo-200: #d6d6f8;
+  --color-indigo-300: #b9baf2;
+  --color-indigo-400: #9395e6;
+  --color-indigo-500: #7173d9;
+  --color-indigo-600: #5657c4;
+  --color-indigo-700: #4546a8;
+  --color-indigo-800: #373886;
+  --color-indigo-900: #2a2b63;
+
+  --color-stone-50: #f8f7f4;
+  --color-stone-100: #f0eeea;
+  --color-stone-200: #e6e3dd;
+  --color-stone-300: #d4d0c8;
 }
 
 body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-feature-settings: "ss01", "cv11";
+}
+
+/* Page titles in an editorial serif; everything else stays Geist. Unlayered, so it wins over utility weights. */
+main h1 {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
+}
+main h1 em {
+  font-style: italic;
+}
+
+::selection {
+  background: #e9e9fc;
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid #9395e6;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Cards and inputs: hairline borders, no heavy shadows. */
+.shadow-sm {
+  box-shadow: 0 1px 2px rgb(25 24 23 / 0.04);
+}
+input,
+textarea,
+select {
+  background-color: var(--color-white);
+}
+
+/* Small brand mark: the orb as a dot. */
+.logo-orb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 70% 28%, #120806 0%, transparent 58%),
+    radial-gradient(circle at 28% 72%, #e0705a 0%, transparent 52%),
+    radial-gradient(circle at 18% 88%, #a5a9ff 0%, transparent 34%),
+    #2a120c;
+  box-shadow: 0 0 0 1px rgb(25 24 23 / 0.06), 0 2px 6px rgb(216 101 74 / 0.25);
+}
+
+/* Home hero: fade the content in once. */
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .rise-2 {
+    animation-delay: 90ms;
+  }
+  .rise-3 {
+    animation-delay: 180ms;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* The screening round is a focused, full-screen experience: hide the site nav. */
@@ -76,11 +175,11 @@ body:has(.screen-app) > header {
 
 /* Caption: words light up in time with the voice. */
 .caption-word {
-  color: rgb(28 25 23 / 0.16);
+  color: color-mix(in oklab, var(--color-ink) 16%, transparent);
   transition: color 260ms ease;
 }
 .caption-word.is-on {
-  color: rgb(28 25 23 / 1);
+  color: var(--color-ink);
 }
 
 /* Live mic meter driven by --level. */
@@ -144,4 +243,135 @@ body:has(.screen-app) > header {
     opacity: 1;
     transform: translateY(-3px);
   }
+}
+
+/* Home hero: the same orb, a little larger and without the stage margins. */
+.hero-orb .orb-stage {
+  --size: min(420px, 78vw);
+  margin: 8px auto 24px;
+}
+.hero-orb .orb-glow {
+  opacity: 0.22;
+}
+
+/* The serif reads smaller than Geist at the same size: scale page titles up a step. */
+main h1.text-3xl {
+  font-size: 2.75rem;
+}
+main h1.text-2xl {
+  font-size: 2.25rem;
+}
+main h1.text-xl {
+  font-size: 1.85rem;
+}
+main h1.text-lg {
+  font-size: 1.45rem;
+}
+
+/*
+ * Dark theme (the default). Same utilities, different variables: the neutral scale
+ * flips, white surfaces turn dark, and pastel badges become dark tints with light text.
+ * The toggle in the nav sets data-theme on <html>; an inline script applies the saved
+ * choice before first paint (layout.tsx).
+ */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #121110;
+  --color-ink: #f1ede7;
+  --color-white: #1a1917;
+  --color-black: #f1ede7;
+
+  --color-stone-50: #1e1d1b;
+  --color-stone-100: #262422;
+  --color-stone-200: #312f2b;
+  --color-stone-300: #423f3a;
+  --color-stone-400: #6f6a63;
+  --color-stone-500: #9b958d;
+  --color-stone-600: #bab4ab;
+  --color-stone-700: #d3cdc4;
+  --color-stone-800: #e6e1d9;
+  --color-stone-900: #f1ede7;
+
+  --color-emerald-50: color-mix(in oklab, #10b981 9%, #121110);
+  --color-emerald-100: color-mix(in oklab, #10b981 16%, #121110);
+  --color-emerald-200: color-mix(in oklab, #10b981 28%, #121110);
+  --color-emerald-300: color-mix(in oklab, #10b981 45%, #121110);
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: color-mix(in oklab, #6ee7b7 82%, white);
+  --color-emerald-900: color-mix(in oklab, #6ee7b7 68%, white);
+  --color-amber-50: color-mix(in oklab, #f59e0b 9%, #121110);
+  --color-amber-100: color-mix(in oklab, #f59e0b 16%, #121110);
+  --color-amber-200: color-mix(in oklab, #f59e0b 28%, #121110);
+  --color-amber-300: color-mix(in oklab, #f59e0b 45%, #121110);
+  --color-amber-700: #fcd34d;
+  --color-amber-800: color-mix(in oklab, #fcd34d 82%, white);
+  --color-amber-900: color-mix(in oklab, #fcd34d 68%, white);
+  --color-red-50: color-mix(in oklab, #ef4444 9%, #121110);
+  --color-red-100: color-mix(in oklab, #ef4444 16%, #121110);
+  --color-red-200: color-mix(in oklab, #ef4444 28%, #121110);
+  --color-red-300: color-mix(in oklab, #ef4444 45%, #121110);
+  --color-red-700: #fca5a5;
+  --color-red-800: color-mix(in oklab, #fca5a5 82%, white);
+  --color-red-900: color-mix(in oklab, #fca5a5 68%, white);
+  --color-rose-50: color-mix(in oklab, #f43f5e 9%, #121110);
+  --color-rose-100: color-mix(in oklab, #f43f5e 16%, #121110);
+  --color-rose-200: color-mix(in oklab, #f43f5e 28%, #121110);
+  --color-rose-300: color-mix(in oklab, #f43f5e 45%, #121110);
+  --color-rose-700: #fda4af;
+  --color-rose-800: color-mix(in oklab, #fda4af 82%, white);
+  --color-rose-900: color-mix(in oklab, #fda4af 68%, white);
+  --color-sky-50: color-mix(in oklab, #0ea5e9 9%, #121110);
+  --color-sky-100: color-mix(in oklab, #0ea5e9 16%, #121110);
+  --color-sky-200: color-mix(in oklab, #0ea5e9 28%, #121110);
+  --color-sky-300: color-mix(in oklab, #0ea5e9 45%, #121110);
+  --color-sky-700: #7dd3fc;
+  --color-sky-800: color-mix(in oklab, #7dd3fc 82%, white);
+  --color-sky-900: color-mix(in oklab, #7dd3fc 68%, white);
+  --color-violet-50: color-mix(in oklab, #8b5cf6 9%, #121110);
+  --color-violet-100: color-mix(in oklab, #8b5cf6 16%, #121110);
+  --color-violet-200: color-mix(in oklab, #8b5cf6 28%, #121110);
+  --color-violet-300: color-mix(in oklab, #8b5cf6 45%, #121110);
+  --color-violet-700: #c4b5fd;
+  --color-violet-800: color-mix(in oklab, #c4b5fd 82%, white);
+  --color-violet-900: color-mix(in oklab, #c4b5fd 68%, white);
+  --color-indigo-50: color-mix(in oklab, #7173d9 9%, #121110);
+  --color-indigo-100: color-mix(in oklab, #7173d9 16%, #121110);
+  --color-indigo-200: color-mix(in oklab, #7173d9 28%, #121110);
+  --color-indigo-300: color-mix(in oklab, #7173d9 45%, #121110);
+  --color-indigo-700: #c3c4f7;
+  --color-indigo-800: color-mix(in oklab, #c3c4f7 82%, white);
+  --color-indigo-900: color-mix(in oklab, #c3c4f7 68%, white);
+}
+html[data-theme="dark"] ::selection {
+  background: #373886;
+  color: #f1ede7;
+}
+html[data-theme="dark"] .shadow-sm,
+html[data-theme="dark"] .shadow {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+html[data-theme="dark"] .orb-floor {
+  opacity: 0.15;
+}
+
+/* Theme switch: the new theme is revealed as a growing circle (theme-toggle.tsx). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* Fallback (no View Transitions / reduced motion): a quick colour cross-fade. */
+html.theme-fade,
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition:
+    background-color 400ms ease,
+    border-color 400ms ease,
+    color 400ms ease,
+    fill 400ms ease !important;
+}
+
+html[data-theme="dark"] .logo-orb {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 12px rgb(216 101 74 / 0.45);
 }

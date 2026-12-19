@@ -6,7 +6,7 @@ import type { InboxItem } from "@/lib/screening/types";
 import { MODE_LABEL } from "@/lib/screening/types";
 
 const STATUS: Record<InboxItem["status"], { label: string; cls: string; cta: string }> = {
-  invited: { label: "New", cls: "bg-indigo-600 text-white", cta: "Start screening round" },
+  invited: { label: "New", cls: "bg-ink text-white", cta: "Start screening round" },
   intro: { label: "In progress", cls: "bg-amber-100 text-amber-900", cta: "Continue round" },
   work: { label: "In progress", cls: "bg-amber-100 text-amber-900", cta: "Continue round" },
   followup: { label: "In progress", cls: "bg-amber-100 text-amber-900", cta: "Continue round" },
@@ -100,7 +100,7 @@ export default function CandidateScreening() {
                 {when(selected.createdAt)}
               </div>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight">
-                🎉 You&apos;re shortlisted for {selected.job.title}
+                You&apos;re shortlisted for {selected.job.title}
               </h2>
 
               <div className="mt-6 max-w-2xl space-y-4 text-[15px] leading-relaxed text-stone-700">
