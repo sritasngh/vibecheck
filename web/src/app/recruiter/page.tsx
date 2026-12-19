@@ -2,6 +2,26 @@
 
 import { useEffect, useState } from "react";
 
+// Job posting from /api/recruiter/job (mirrors JobDetail in that route).
+interface JobDetail {
+  id: number;
+  title: string;
+  designation: string | null;
+  company: string;
+  status: string;
+  description: string;
+  functional_area: string | null;
+  min_experience_yrs: number | null;
+  max_experience_yrs: number | null;
+  min_salary_lpa: number | null;
+  max_salary_lpa: number | null;
+  work_mode: string | null;
+  cities: string[];
+  skills: string[];
+  applications_count: number;
+  posted_at: string | null;
+}
+
 // Shapes returned by the Python ranking service (app/pipeline.py: run_for_job).
 interface SkillReport {
   mandatory_matched: number;
@@ -98,6 +118,9 @@ export default function RecruiterPage() {
   const [elapsed, setElapsed] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [job, setJob] = useState<JobDetail | null>(null);
+  const [jobError, setJobError] = useState<string | null>(null);
+  const [jobLoading, setJobLoading] = useState(false);
 
   useEffect(() => {
     fetch("/api/recruiter/jobs")
@@ -105,6 +128,34 @@ export default function RecruiterPage() {
       .then((d) => setJobs(d.jobs ?? []))
       .catch(() => {});
   }, []);
+
+  // Load the job posting as soon as a job ID is entered, so the recruiter can read it before ranking.
+  useEffect(() => {
+    if (!jobId) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      setJobLoading(true);
+      setJobError(null);
+      try {
+        const res = await fetch(`/api/recruiter/job?id=${jobId}`);
+        const data = await res.json();
+        if (cancelled) return;
+        if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+        setJob(data);
+      } catch (e) {
+        if (!cancelled) {
+          setJob(null);
+          setJobError(e instanceof Error ? e.message : String(e));
+        }
+      } finally {
+        if (!cancelled) setJobLoading(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [jobId]);
 
   useEffect(() => {
     if (!running) return;
@@ -226,6 +277,14 @@ export default function RecruiterPage() {
           </div>
         )}
       </section>
+
+      {jobId && (
+        <JobPanel
+          job={job && String(job.id) === jobId ? job : null}
+          loading={jobLoading}
+          error={jobError}
+        />
+      )}
 
       {error && <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</div>}
       {running && (
@@ -407,5 +466,78 @@ function CandidateCard({ c, invite }: { c: Ranked; invite?: string }) {
         <p className="ml-12 mt-1 text-xs text-amber-700">Not scored by the model: {c.missing_criteria.join(", ")}</p>
       )}
     </article>
+  );
+}
+
+function JobPanel({ job, loading, error }: { job: JobDetail | null; loading: boolean; error: string | null }) {
+  const [full, setFull] = useState(false);
+  if (error) {
+    return (
+      <div className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+        Job not found: {error}
+      </div>
+    );
+  }
+  if (!job) {
+    return <div className="mt-6 text-sm text-stone-500">{loading ? "Loading job…" : null}</div>;
+  }
+  const must = job.skills.filter((k) => /\(must-have\)\s*$/i.test(k)).map((k) => k.replace(/\s*\(must-have\)\s*$/i, ""));
+  const other = job.skills.filter((k) => !/\(must-have\)\s*$/i.test(k));
+  const desc = job.description ?? "";
+  const LIMIT = 500;
+  const shown = full || desc.length <= LIMIT ? desc : desc.slice(0, LIMIT).replace(/\s+\S*$/, "") + "…";
+  return (
+    <section className="mt-6 rounded-xl border border-stone-200 bg-white p-5">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="text-xl font-semibold">{job.title}</h2>
+        <span className="text-stone-600">{job.company}</span>
+        <span className="text-sm text-stone-500">
+          · job {job.id} · {job.status} · {job.applications_count} applications on Hirist
+        </span>
+      </div>
+      <div className="mt-1 text-sm text-stone-600">
+        {job.cities.join(", ") || "—"} · {job.work_mode ?? "—"} · {job.min_experience_yrs ?? "?"}–
+        {job.max_experience_yrs ?? "?"} yrs
+        {job.min_salary_lpa && job.max_salary_lpa ? ` · ${job.min_salary_lpa}–${job.max_salary_lpa} LPA` : ""}
+        {job.functional_area ? ` · ${job.functional_area}` : ""}
+      </div>
+
+      <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <div>
+          <div className="text-xs font-medium uppercase tracking-wide text-stone-500">Must-have skills</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {must.length ? must.map((k) => <Chip key={k} tone="must">{k}</Chip>) : <span className="text-xs text-stone-500">None listed</span>}
+          </div>
+        </div>
+        <div>
+          <div className="text-xs font-medium uppercase tracking-wide text-stone-500">Other skills</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {other.length ? other.map((k) => <Chip key={k}>{k}</Chip>) : <span className="text-xs text-stone-500">None listed</span>}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <div className="text-xs font-medium uppercase tracking-wide text-stone-500">Job description</div>
+        <div className="mt-1 whitespace-pre-line text-sm leading-relaxed text-stone-800">{shown || "No description."}</div>
+        {desc.length > LIMIT && (
+          <button onClick={() => setFull(!full)} className="mt-2 text-xs text-stone-500 underline hover:text-stone-900">
+            {full ? "Show less" : "Show full description"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Chip({ children, tone }: { children: React.ReactNode; tone?: "must" }) {
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 text-xs ${
+        tone === "must" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-700"
+      }`}
+    >
+      {children}
+    </span>
   );
 }
