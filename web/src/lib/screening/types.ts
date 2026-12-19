@@ -134,18 +134,30 @@ export interface ScreeningSession {
   id: string; // candidate invite token
   reviewId: string; // recruiter-only token
   createdAt: string;
-  candidate: { name: string; hiristId: number | null };
+  candidate: { name: string; hiristId: number | null; email?: string | null };
   plan: ScreeningPlan;
   status: SessionStatus;
   startedAt: string | null;
   deadline: string | null;
-  intro: { transcript: string; inputMode: "voice" | "text"; sec: number | null; at: string } | null;
+  intro: { transcript: string; inputMode: "voice" | "text"; sec: number | null; at: string; ack?: string } | null;
   workStartedAt: string | null;
   submission: { fields: Record<string, string>; at: string; late: boolean; autoSubmitted: boolean } | null;
   help: HelpEntry[];
   followup: VoiceTurn[];
   completedAt: string | null;
   evaluation: Evaluation | null;
+}
+
+/** One row in the candidate's Screening tab (the "you're shortlisted" email). */
+export interface InboxItem {
+  id: string;
+  createdAt: string;
+  candidateName: string;
+  job: { id: number; title: string; company: string | null };
+  mode: ScreenMode;
+  durationMin: number;
+  status: SessionStatus;
+  roleSummary: string;
 }
 
 /** What the candidate's browser is allowed to see. */

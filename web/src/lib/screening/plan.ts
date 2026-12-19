@@ -3,6 +3,7 @@ import { cacheGet, cacheSet } from "@/lib/cache";
 import { runSql } from "@/lib/hirist/api";
 import { jsonCompletion } from "@/lib/llm/divyam";
 import {
+  type Deliverable,
   MODE_DURATION_MIN,
   MODE_FOLLOWUP_TURNS,
   PlanDraftSchema,
@@ -10,6 +11,20 @@ import {
   type ScreeningJob,
   type ScreeningPlan,
 } from "./types";
+
+/**
+ * Written "approach / trade-offs / AI usage" fields are dropped: the voice
+ * follow-up asks about them instead, which is harder to fake. Links stay.
+ */
+const ESSAY_FIELD = /approach|trade.?off|rationale|notes?\b|_notes|ai.?usage|used ai|ai tools|explanation|reflection/i;
+const AI_FIELD = /ai.?usage|used ai|ai tools/i;
+
+export function normalizeDeliverables(list: Deliverable[], mode: ScreenMode): Deliverable[] {
+  // In a case study the written answer IS the work, so only the AI-usage essay goes.
+  const re = mode === "case" ? AI_FIELD : ESSAY_FIELD;
+  const kept = list.filter((d) => d.kind === "url" || !re.test(`${d.key} ${d.label}`));
+  return kept.length ? kept : list.slice(0, 1);
+}
 
 interface JobRow {
   id: number;
@@ -66,12 +81,12 @@ Challenge rules (build/design/case):
 - Grounded in THIS company's domain and THIS JD's stack/skills. A realistic slice of the real job, never a generic todo app or LeetCode puzzle.
 - Doable by a competent person with AI tools in about 80 minutes. Tight scope beats ambitious scope. Say explicitly what to skip (auth, pixel polish, deployment if hard, etc.).
 - Match seniority: juniors get a well-defined slice; seniors get ambiguity, trade-offs and a design decision to defend.
-- Deliverables are what we can review remotely. build: repo URL (required), live/demo URL (optional), README notes on approach + trade-offs (required longtext), AI-session log or summary of how they used AI (longtext). design: Figma/prototype link (required), design rationale (required longtext), AI usage notes. case: the written answer as longtext (required) or a doc link, plus AI usage notes. Keys are snake_case.
+- Deliverables are ONLY links/artifacts we can open, never written essays. build: repo URL (required, key repo_url) + live/demo URL (optional, key demo_url). design: Figma/prototype link (required) + optional second link. case: the written case answer itself as longtext (required) + optional doc link. Do NOT ask for separate "approach / trade-offs", "design rationale", "notes" or "how you used AI" fields: the voice follow-up covers those. Keys are snake_case.
 - The candidate does NOT see the rubric.
 
 question_bank:
 - interview mode: 8 questions that probe real competence for this role: situational ("tell me about a time"), role scenarios with numbers, how they would approach the first 90 days, a curveball. Ordered from warm-up to hardest.
-- other modes: 4 follow-up angles to probe after they submit: design decisions, trade-offs, what breaks at scale, what they would do with another week, what the AI got wrong.
+- other modes: 4 follow-up angles to probe after they submit. They MUST cover: (1) their overall approach and the key trade-off, (2) how they used AI tools and what the AI got wrong, plus what breaks at scale / what they'd do with another week.
 
 rubric: 4-6 criteria whose weights sum to 100. Always include one about how well they used AI (direction, verification, not blind copy-paste), except in interview mode, where you replace it with communication.
 
@@ -102,7 +117,7 @@ export async function getScreeningPlan(
   jobId: number,
   opts: { mode?: ScreenMode; fresh?: boolean } = {},
 ): Promise<ScreeningPlan> {
-  const cacheKey = `v1:${jobId}:${opts.mode ?? "auto"}`;
+  const cacheKey = `v2:${jobId}:${opts.mode ?? "auto"}`;
   if (!opts.fresh) {
     const hit = await cacheGet<ScreeningPlan>("screen-plan", cacheKey);
     if (hit) return hit;
@@ -118,6 +133,7 @@ export async function getScreeningPlan(
   const mode = opts.mode ?? data.mode;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { description, ...jobMeta } = job;
+  if (data.challenge) data.challenge.deliverables = normalizeDeliverables(data.challenge.deliverables, opts.mode ?? data.mode);
   const plan: ScreeningPlan = {
     ...data,
     mode,

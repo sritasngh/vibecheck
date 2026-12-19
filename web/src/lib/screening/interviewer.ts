@@ -85,7 +85,7 @@ export async function nextFollowupQuestion(
 ${
   isInterview
     ? "This voice conversation IS the assessment. Work through the question bank in spirit, but adapt: if an answer was vague, ask for a concrete example, numbers or what they personally did before moving on."
-    : "The candidate has just submitted their work. Probe ownership and judgement: why they made specific choices, trade-offs, what breaks, what the AI got wrong and how they caught it. Reference concrete details from their submission so a copy-paster would struggle."
+    : "The candidate has just submitted their work (links only, no written notes). Across the conversation you MUST cover: their overall approach and the key trade-off, and how they used AI tools (what they delegated, what the AI got wrong, how they verified). Then probe ownership: specific choices, what breaks, what they'd change. Reference concrete details from the repo/submission so a copy-paster would struggle. Start with the approach if it hasn't been covered."
 }
 Rules: one question at a time, conversational, under 45 words, no preamble like "great answer". Never repeat a question. Question ${asked.length + 1} of at most ${s.plan.followupTurns}.`,
     user: `QUESTION BANK / ANGLES
@@ -105,4 +105,30 @@ export function closingLine(s: ScreeningSession): string {
   return `Thank you${s.candidate.name ? `, ${s.candidate.name.split(" ")[0]}` : ""}. That's the end of the round. The ${
     s.plan.job.company ?? "hiring"
   } team will review everything and get back to you soon.`;
+}
+
+// ---------------------------------------------------------------- intro acknowledgement
+
+const AckSchema = z.object({
+  ack: z.string().describe("spoken reply, under 40 words"),
+});
+
+/** A short, human reply to the self-intro before the challenge opens. */
+export async function introAck(s: ScreeningSession): Promise<string> {
+  const first = s.candidate.name.split(" ")[0] || "";
+  const fallback = `Thanks${first ? `, ${first}` : ""}, great to meet you. Your challenge is ready on the next screen. Take a minute to read it, and good luck.`;
+  if (!s.intro?.transcript) return fallback;
+  try {
+    const { data } = await jsonCompletion({
+      schema: AckSchema,
+      schemaName: "intro_ack",
+      model: MODELS.fast,
+      maxTokens: 200,
+      system: `You are a warm voice interviewer for: ${jobLine(s)}. The candidate just introduced themselves. Reply in under 40 words: thank them${first ? ` by first name (${first})` : ""}, reflect ONE specific thing they said that's relevant to this role (no flattery, no judgement), then say the ${MODE_LABEL[s.plan.mode].toLowerCase()} is ready on the next screen and wish them luck. Plain spoken English, no markdown.`,
+      user: s.intro.transcript.slice(0, 3000),
+    });
+    return data.ack.trim() || fallback;
+  } catch {
+    return fallback;
+  }
 }

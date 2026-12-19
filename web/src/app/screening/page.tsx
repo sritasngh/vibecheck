@@ -162,7 +162,7 @@ export default function ScreeningAdmin() {
         </label>
         <div className="sm:col-span-2">
           <button disabled={busy} className="rounded-full bg-indigo-600 px-6 py-2.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
-            {busy ? "Reading the JD and designing the round… (~20s first time)" : "Create invite"}
+            {busy ? "Reading the JD and designing the round… (~20s first time)" : "Shortlist & send invite"}
           </button>
           {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
         </div>

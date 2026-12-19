@@ -9,12 +9,14 @@ export const maxDuration = 120;
 const Body = z.object({
   jobId: z.number().int().positive(),
   candidateName: z.string().trim().min(1).max(80),
+  candidateEmail: z.email().max(200).nullable().optional(),
   hiristCandidateId: z.number().int().positive().nullable().optional(),
   mode: z.enum(SCREEN_MODES).optional(),
 });
 
 /**
- * POST /api/screening { jobId, candidateName, hiristCandidateId?, mode? }
+ * POST /api/screening { jobId, candidateName, candidateEmail?, hiristCandidateId?, mode? }
+ * The invite "email" is simulated: it shows up in the candidate's Screening tab (/candidate/screening).
  * Creates an invite. The plan (mode, challenge, rubric) is generated once per
  * job and reused for every candidate of that job.
  * → { id, reviewId, inviteUrl, reviewUrl, mode, challengeTitle }

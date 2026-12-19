@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CandidateView, Deliverable, HelpEntry } from "@/lib/screening/types";
 import { MODE_LABEL } from "@/lib/screening/types";
-import { AnswerRecorder, VoicePlayer } from "./voice";
+import { releaseMic, unlockAudio, VoiceTurn } from "./conversation";
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -103,33 +103,34 @@ export function ScreenApp({ id }: { id: string }) {
       )}
 
       {view.status === "invited" && (
-        <Welcome view={view} busy={busy} onStart={() => run(() => api(`/api/screening/${id}/start`, { method: "POST" }))} />
+        <Welcome
+          view={view}
+          busy={busy}
+          onStart={() => {
+            unlockAudio();
+            void run(() => api(`/api/screening/${id}/start`, { method: "POST" }));
+          }}
+        />
       )}
 
-      {view.status === "intro" && (
-        <Stage title="1 · Introduce yourself" subtitle="Listen to the interviewer, then record a 60–90 second introduction.">
-          <VoicePlayer src={`/api/screening/${id}/voice?cue=intro`} caption={plan.intro_script} />
-          <div className="mt-5">
-            <AnswerRecorder
-              maxSec={120}
-              busy={busy}
-              onSubmit={(form) => run(() => api(`/api/screening/${id}/intro`, { method: "POST", body: form }))}
-            />
-          </div>
-        </Stage>
-      )}
+      {view.status === "intro" && <IntroStage id={id} view={view} accept={accept} />}
 
       {view.status === "work" && plan.challenge && (
         <Workspace id={id} view={view} left={left} onSubmitted={accept} />
       )}
 
-      {view.status === "followup" && <FollowUp id={id} view={view} busy={busy} run={run} />}
+      {view.status === "followup" && <FollowUp id={id} view={view} accept={accept} />}
 
       {view.status === "completed" && (
-        <Stage title="All done 🎉" subtitle="Thanks for your time. Your work and answers have been sent to the hiring team.">
-          <VoicePlayer src={`/api/screening/${id}/voice?cue=closing`} caption="Thank you, that's the end of the round. The team will review everything and get back to you soon." />
-          <p className="mt-6 text-sm text-stone-500">You can close this tab now.</p>
-        </Stage>
+        <VoiceStage step="Done" title="That's a wrap. Thank you!">
+          <VoiceTurn
+            src={`/api/screening/${id}/voice?cue=closing`}
+            caption="Your work and answers are with the hiring team. You'll hear back soon. You can close this tab."
+            listen={false}
+            autoStart
+            onSpoken={releaseMic}
+          />
+        </VoiceStage>
       )}
     </div>
   );
@@ -169,16 +170,6 @@ function Stepper({ status, mode }: { status: CandidateView["status"]; mode: Cand
         );
       })}
     </ol>
-  );
-}
-
-function Stage({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  return (
-    <main className="mx-auto max-w-3xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-      <p className="mt-1 text-stone-600">{subtitle}</p>
-      <div className="mt-6">{children}</div>
-    </main>
   );
 }
 
@@ -429,7 +420,10 @@ function Assistant({ id, initial }: { id: string; initial: HelpEntry[] }) {
   const [err, setErr] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), [log, pending]);
+  useEffect(() => {
+    // Braces matter: newer Chrome returns a Promise from scrollIntoView, and React treats a returned value as cleanup.
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [log, pending]);
 
   async function send() {
     const text = msg.trim();
@@ -499,55 +493,89 @@ function Assistant({ id, initial }: { id: string; initial: HelpEntry[] }) {
   );
 }
 
-// ------------------------------------------------------------------ follow-up
+// ------------------------------------------------------------------ voice stages
 
-function FollowUp({
-  id,
-  view,
-  busy,
-  run,
-}: {
-  id: string;
-  view: CandidateView;
-  busy: boolean;
-  run: (fn: () => Promise<CandidateView>) => Promise<void>;
-}) {
+function VoiceStage({ step, title, children }: { step: string; title: string; children: React.ReactNode }) {
+  return (
+    <main className="mx-auto flex max-w-4xl flex-col items-center px-6 pb-16 pt-8 text-center">
+      <div className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-400">{step}</div>
+      <h1 className="mt-1 text-lg font-medium text-stone-600">{title}</h1>
+      <div className="mt-2 w-full">{children}</div>
+    </main>
+  );
+}
+
+function IntroStage({ id, view, accept }: { id: string; view: CandidateView; accept: (v: CandidateView) => void }) {
+  const [next, setNext] = useState<CandidateView | null>(null);
+
+  if (next?.intro?.ack) {
+    return (
+      <VoiceStage step="Intro" title="Nice to meet you">
+        <VoiceTurn
+          key="ack"
+          src={`/api/screening/${id}/voice?cue=ack`}
+          caption={next.intro.ack}
+          listen={false}
+          autoStart
+          onSpoken={() => setTimeout(() => accept(next), 700)}
+        />
+        <button type="button" onClick={() => accept(next)} className="mt-6 text-sm text-stone-500 underline">
+          Skip to the challenge →
+        </button>
+      </VoiceStage>
+    );
+  }
+
+  return (
+    <VoiceStage step="Intro" title="Say hello. Tell us about yourself in a minute or so">
+      <VoiceTurn
+        key="intro"
+        src={`/api/screening/${id}/voice?cue=intro`}
+        caption={view.plan.intro_script}
+        autoStart
+        maxSec={150}
+        silenceMs={2600}
+        thinkingLabel="Listening back…"
+        onAnswer={async (form) => {
+          const v = await api<CandidateView>(`/api/screening/${id}/intro`, { method: "POST", body: form });
+          if (v.status === "work" && v.intro?.ack) setNext(v);
+          else accept(v);
+        }}
+      />
+    </VoiceStage>
+  );
+}
+
+function FollowUp({ id, view, accept }: { id: string; view: CandidateView; accept: (v: CandidateView) => void }) {
   const idx = view.followup.findIndex((t) => t.answer === null);
   const isInterview = view.plan.mode === "interview";
   const total = view.plan.followupTurns;
   const answered = view.followup.filter((t) => t.answer !== null);
 
   return (
-    <Stage
-      title={isInterview ? "2 · Voice interview" : "3 · Voice follow-up"}
-      subtitle={
-        isInterview
-          ? "Answer out loud, like a normal conversation. Concrete examples beat polished phrasing."
-          : "A few questions about the choices you made. Talk it through like you would with a teammate."
-      }
+    <VoiceStage
+      step={isInterview ? `Interview · ${Math.max(idx, 0) + 1} of ${total}` : `Follow-up · ${Math.max(idx, 0) + 1} of ${total}`}
+      title={isInterview ? "Just talk it through, like a normal conversation" : "A few questions about the choices you made"}
     >
       {idx === -1 ? (
-        <div className="rounded-2xl border border-stone-200 bg-white p-5 text-stone-600">Preparing the next question…</div>
+        <p className="mt-10 text-stone-500">Preparing the next question…</p>
       ) : (
-        <>
-          <div className="mb-3 text-sm font-medium text-stone-500">
-            Question {idx + 1} of up to {total}
-          </div>
-          <VoicePlayer key={idx} src={`/api/screening/${id}/voice?cue=q${idx}`} caption={view.followup[idx].question} />
-          <div className="mt-5">
-            <AnswerRecorder
-              key={`rec-${idx}`}
-              maxSec={180}
-              busy={busy}
-              busyLabel="Transcribing and thinking of the next question…"
-              onSubmit={(form) => run(() => api(`/api/screening/${id}/answer`, { method: "POST", body: form }))}
-            />
-          </div>
-        </>
+        <VoiceTurn
+          key={idx}
+          src={`/api/screening/${id}/voice?cue=q${idx}`}
+          caption={view.followup[idx].question}
+          autoStart
+          maxSec={180}
+          silenceMs={2400}
+          thinkingLabel="Thinking about what you said…"
+          onAnswer={async (form) => {
+            accept(await api<CandidateView>(`/api/screening/${id}/answer`, { method: "POST", body: form }));
+          }}
+        />
       )}
       {answered.length > 0 && (
-        <details className="mt-8 text-sm text-stone-500">
-          <summary className="cursor-pointer">Your earlier answers ({answered.length})</summary>
+        <details className="mx-auto mt-10 max-w-2xl text-left text-sm text-stone-500">
+          <summary className="cursor-pointer text-center">Conversation so far ({answered.length})</summary>
           <ol className="mt-3 space-y-3">
             {answered.map((t, i) => (
               <li key={i}>
@@ -558,6 +586,6 @@ function FollowUp({
           </ol>
         </details>
       )}
-    </Stage>
+    </VoiceStage>
   );
 }

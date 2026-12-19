@@ -45,6 +45,7 @@ export async function evaluateSession(s: ScreeningSession): Promise<Evaluation> 
 - 8-10: clearly strong, would impress a senior interviewer. 5-7: competent with gaps. 0-4: weak or no evidence.
 - AI use is allowed and expected. Reward directing AI well, verifying output and explaining choices. Penalise only blind copy-paste that the candidate can't explain in the voice answers.
 - Help requests: clarifications are healthy. Many solution_request or debugging-the-basics requests indicate dependence.
+- There are no written notes: evidence for approach, trade-offs and AI usage comes from the voice follow-up and the repo README.
 - Voice transcripts come from speech-to-text and may contain recognition errors; judge substance, not grammar or accent.
 - recommendation: shortlist if the weighted score is clearly good and there are no red flags; reject if core requirements are missing; otherwise maybe.
 - Never use the candidate's name, gender, age or background; judge the work.`,

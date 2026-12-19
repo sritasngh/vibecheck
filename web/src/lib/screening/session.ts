@@ -1,5 +1,5 @@
 import "server-only";
-import { closingLine, nextFollowupQuestion } from "./interviewer";
+import { closingLine, introAck, nextFollowupQuestion } from "./interviewer";
 import { getScreeningPlan } from "./plan";
 import { digestFromSubmission, formatDigest } from "./repo";
 import { getSession, newToken, saveSession, updateSession } from "./store";
@@ -20,6 +20,7 @@ export class SessionError extends Error {
 export async function createSession(input: {
   jobId: number;
   candidateName: string;
+  candidateEmail?: string | null;
   hiristCandidateId?: number | null;
   mode?: ScreenMode;
 }): Promise<ScreeningSession> {
@@ -28,7 +29,11 @@ export async function createSession(input: {
     id: newToken(),
     reviewId: newToken(),
     createdAt: new Date().toISOString(),
-    candidate: { name: input.candidateName.trim().slice(0, 80), hiristId: input.hiristCandidateId ?? null },
+    candidate: {
+      name: input.candidateName.trim().slice(0, 80),
+      hiristId: input.hiristCandidateId ?? null,
+      email: input.candidateEmail ? input.candidateEmail.trim().toLowerCase() : null,
+    },
     plan,
     status: "invited",
     startedAt: null,
@@ -84,6 +89,17 @@ export async function recordIntro(id: string, intro: { transcript: string; input
       s.workStartedAt = new Date().toISOString();
     }
   });
+}
+
+/** Generate and store the spoken reply to the intro (build/design/case only). */
+export async function acknowledgeIntro(id: string) {
+  const s = await getSession(id);
+  if (!s || !s.intro || s.plan.mode === "interview" || s.intro.ack) return s;
+  const ack = await introAck(s);
+  const r = await updateSession(id, (cur) => {
+    if (cur.intro) cur.intro.ack = ack;
+  });
+  return r?.session ?? s;
 }
 
 /** Save work. `final` locks it and opens the voice follow-up. */
@@ -160,6 +176,7 @@ export async function answerFollowup(id: string, answer: { text: string; inputMo
 export function spokenText(s: ScreeningSession, cue: string): string | null {
   if (cue === "intro") return s.plan.intro_script;
   if (cue === "closing") return closingLine(s);
+  if (cue === "ack") return s.intro?.ack ?? null;
   const m = cue.match(/^q(\d{1,2})$/);
   if (m) return s.followup[Number(m[1])]?.question ?? null;
   return null;

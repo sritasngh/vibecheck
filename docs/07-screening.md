@@ -10,8 +10,8 @@ Not every job has something to build. The JD decides the round type (Divyam read
 
 | Mode | For | Candidate produces | Timer | Voice questions |
 |---|---|---|---|---|
-| **build** | Backend, frontend, full-stack, mobile, QA automation, DevOps/SRE, data, ML | Working prototype with any AI tools. Repo URL, optional demo URL, design notes, how they used AI | 120 min | 4 follow-ups |
-| **design** | UI/UX, product, visual designers | Flows, wireframes, Figma prototype, design rationale, AI notes | 120 min | 4 follow-ups |
+| **build** | Backend, frontend, full-stack, mobile, QA automation, DevOps/SRE, data, ML | Working prototype with any AI tools. Repo URL, plus an optional demo URL | 120 min | 4 follow-ups |
+| **design** | UI/UX, product, visual designers | Flows, wireframes, Figma prototype link | 120 min | 4 follow-ups |
 | **case** | PM, business analyst, project/program manager, pre-sales architect | Written case: framing, priorities, metrics, plan, risks | 90 min | 4 follow-ups |
 | **interview** | Brand/marketing, sales, HR, account management, non-technical managers | Nothing to build. The voice interview is the assessment | 30 min | 7 adaptive questions |
 
@@ -23,6 +23,11 @@ Not every job has something to build. The JD decides the round type (Divyam read
 | 125500 Product Designer | design | Reduce drop-off in mobile checkout: flow, wireframes, Figma prototype |
 | 125501 PM, Warehouse Management System | case | Fix inventory accuracy and picking productivity across dark stores |
 | 125523 AI Solution Architect, Pre-Sales | case | GenAI assistant proposal for a bank's loan operations |
+
+**Links only, no essays.** Candidates don't write "approach / trade-offs" or "how I used AI". The voice follow-up asks about both, which is harder to fake. (`normalizeDeliverables` in `plan.ts` drops any such field the model still generates.)
+
+## Where the candidate finds it
+The candidate app has a **Screening** tab (`/candidate/screening`). It lists the companies that shortlisted them, each shown as a "you're shortlisted" message with what to expect and a **Start / Continue screening round** button. Delivering the invite (real email) is out of scope for the demo.
 
 ## Flow
 
@@ -57,11 +62,13 @@ flowchart LR
 - **The rubric always scores AI use:** whether they direct it, verify it and can explain it. In interview mode, communication replaces AI use.
 - **Cached per job and mode.** Every candidate for a job gets the same challenge, so their scores are comparable.
 
-### 2. Voice intro
-- **The AI interviewer speaks the intro script** using ElevenLabs TTS (`eleven_flash_v2_5`, voice "Sarah"). Audio is cached on disk, so each line is paid for only once.
-- **The candidate records up to 2 minutes** in the browser with MediaRecorder.
-- **ElevenLabs Scribe transcribes it** in about 1 s. The audio itself is not stored.
-- **"Type instead" fallback** if the mic is blocked. Typed answers are marked as typed for the recruiter.
+### 2. Voice intro: a hands-free conversation
+- **A voice orb** (grainy coral, brown and lavender sphere) replaces the record/send buttons. It moves with the AI's voice and with the candidate's.
+- **The conversation:**
+  1. The candidate presses Start, which also unlocks audio. The AI greets them with ElevenLabs TTS (`eleven_flash_v2_5`, voice "Sarah", cached on disk).
+  2. **The mic opens by itself.** Voice-activity detection calibrates to the room's noise for 400 ms, then ends the turn after about 2.5 s of silence. "I'm done" ends it immediately.
+  3. Scribe transcribes the answer (about 1 s). Divyam writes a **short personal reply** that mentions something the candidate said, the AI speaks it, and the workspace opens.
+- Audio is not stored. **"Type instead" fallback** if the mic is blocked; typed answers are marked as typed for the recruiter.
 
 ### 3. Workspace (build / design / case)
 - **Layout:**
@@ -83,6 +90,8 @@ flowchart LR
 
 ### 4. Voice follow-up
 - **The first question is generated from the submission.** If the candidate links a public GitHub repo, we pull a digest (metadata, top-level files, README) so the questions are about their actual code.
+- **Same hands-free orb:** the question plays, the mic opens, the turn ends after a pause, then the next question plays. No buttons.
+- **It always covers** the overall approach and key trade-off, and how they used AI (what it got wrong, how they checked).
 - **Each answer is spoken, transcribed, and then Divyam picks the next question:**
   - It probes ownership, trade-offs, failure modes, and what the AI got wrong.
   - It asks for concrete examples when an answer is vague.
@@ -130,9 +139,11 @@ flowchart LR
 |---|---|---|
 | `/screening` | Recruiter | Create an invite (job ID, name, optional Hirist ID, mode auto/override) and list sessions |
 | `/screening/:reviewId` | Recruiter | Full review: evaluation, transcripts, submission, help log, rubric |
+| `/candidate/screening` | Candidate | Screening tab: shortlisted rounds |
 | `/screen/:id` | Candidate | The round |
 | `POST /api/screening` | Recruiter | `{ jobId, candidateName, hiristCandidateId?, mode? }` returns `{ inviteUrl, reviewUrl, mode, … }` |
 | `GET /api/screening` | Recruiter | Session list |
+| `GET /api/screening/inbox` | Candidate | Rounds for the Screening tab (candidate-safe fields) |
 | `GET /api/screening/:id` | Candidate | Candidate-safe view |
 | `POST /api/screening/:id/start` | Candidate | Starts the clock (idempotent) |
 | `POST /api/screening/:id/intro` | Candidate | Multipart `audio` or `text` |
@@ -157,7 +168,8 @@ web/src/lib/screening/
   store.ts        JSON file per session (.data/screening/), per-session lock
   http.ts         audio-or-text answer parsing, error helpers
 web/src/lib/voice/elevenlabs.ts   TTS (cached) + Scribe STT
-web/src/app/screen/[id]/          candidate UI (voice.tsx = player + recorder)
+web/src/app/screen/[id]/          candidate UI (conversation.tsx = voice orb + hands-free turn)
+web/src/app/candidate/screening/  candidate Screening tab
 web/src/app/screening/            recruiter UI
 web/src/app/api/screening/        routes above
 ```

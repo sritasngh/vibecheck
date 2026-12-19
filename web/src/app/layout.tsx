@@ -14,18 +14,21 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-stone-50 text-stone-900">
+      <body className="min-h-full flex flex-col bg-stone-50 text-stone-900" suppressHydrationWarning>
         <header className="border-b border-stone-200 bg-white">
           <nav className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-3 text-sm">
             <Link href="/" className="font-semibold tracking-tight">
               vibecheck
             </Link>
             <Link href="/candidate" className="text-stone-600 hover:text-stone-900">
-              Candidate
+              Find jobs
             </Link>
-            <span className="text-stone-400" title="Being built by the other half of the team">
-              Recruiter (soon)
-            </span>
+            <Link href="/candidate/screening" className="text-stone-600 hover:text-stone-900">
+              Screening
+            </Link>
+            <Link href="/screening" className="ml-auto text-stone-600 hover:text-stone-900">
+              Recruiter
+            </Link>
           </nav>
         </header>
         {children}
