@@ -25,6 +25,20 @@ export function loadApplications(): Application[] {
   }
 }
 
+/** Record a job as applied (stored in this browser only) and return the updated list. */
+export function recordApplication(r: RankedJob): Application[] {
+  const apps = loadApplications().filter((a) => a.jobId !== r.job.id);
+  apps.unshift({
+    jobId: r.job.id,
+    title: r.job.title,
+    company: r.job.company,
+    appliedAt: new Date().toISOString(),
+    score: r.evaluation?.global_score ?? null,
+  });
+  localStorage.setItem(APPS_KEY, JSON.stringify(apps));
+  return apps;
+}
+
 type State = { status: "idle" | "loading" | "done" | "error"; result?: TailorResult; error?: string };
 
 export function TailorPanel({
@@ -94,15 +108,7 @@ export function TailorPanel({
   }
 
   function apply(r: RankedJob) {
-    const apps = loadApplications().filter((a) => a.jobId !== r.job.id);
-    apps.unshift({
-      jobId: r.job.id,
-      title: r.job.title,
-      company: r.job.company,
-      appliedAt: new Date().toISOString(),
-      score: r.evaluation?.global_score ?? null,
-    });
-    localStorage.setItem(APPS_KEY, JSON.stringify(apps));
+    const apps = recordApplication(r);
     setApplied(new Set(apps.map((a) => a.jobId)));
     onApplied(apps);
   }

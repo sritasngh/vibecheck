@@ -8,7 +8,7 @@ export default function Home() {
         Hiring should test how people build with AI, not how well they write resumes.
       </p>
 
-      <div className="mt-10 grid gap-4 sm:grid-cols-2">
+      <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Link
           href="/candidate"
           className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm transition hover:border-stone-400"
@@ -21,11 +21,22 @@ export default function Home() {
           </p>
         </Link>
         <Link
+          href="/recruiter"
+          className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm transition hover:border-stone-400"
+        >
+          <div className="text-xs font-medium uppercase tracking-wide text-emerald-700">Live</div>
+          <h2 className="mt-1 text-xl font-semibold">Recruiter shortlist</h2>
+          <p className="mt-2 text-sm text-stone-600">
+            For any job, rank the last 24 hours of applicants on an explainable rubric and send the top 10 to the AI
+            screening round.
+          </p>
+        </Link>
+        <Link
           href="/screening"
           className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm transition hover:border-stone-400"
         >
           <div className="text-xs font-medium uppercase tracking-wide text-emerald-700">Live</div>
-          <h2 className="mt-1 text-xl font-semibold">Recruiter screening</h2>
+          <h2 className="mt-1 text-xl font-semibold">AI screening round</h2>
           <p className="mt-2 text-sm text-stone-600">
             A round designed from the JD: build, design, case study or voice interview. Voice intro, timed workspace with a
             logged help assistant, voice follow-up and an explained score.

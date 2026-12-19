@@ -222,6 +222,10 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# vibecheck
+vibecheck.db
+KILL_SWITCH
+
 # ---- vibecheck (Node / Next.js) ----
 # The Python template above ignores lib/; our TypeScript code lives in web/src/lib.
 !web/src/lib/

@@ -39,10 +39,15 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 }
 
 /** Sample-profile mode: load a Hirist candidate and match. */
-export async function matchJobsForHiristCandidate(candidateId: number, opts: MatchOptions = {}): Promise<MatchRun> {
+export async function matchJobsForHiristCandidate(
+  candidateId: number,
+  opts: MatchOptions & { excludeJobIds?: number[] } = {},
+): Promise<MatchRun> {
   opts.onProgress?.("profile");
   const c = await getCandidate(candidateId, 100);
-  return matchJobs(fromHirist(c), { ...opts, excludeJobIds: appliedJobIds(c) });
+  // Hirist's own applications plus any the browser recorded.
+  const excludeJobIds = [...new Set([...appliedJobIds(c), ...(opts.excludeJobIds ?? [])])];
+  return matchJobs(fromHirist(c), { ...opts, excludeJobIds });
 }
 
 /**

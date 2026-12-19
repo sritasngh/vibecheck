@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import type { Flag, MatchRun, RankedJob, Verdict } from "@/lib/matching/types";
 import type { CandidateInput } from "@/lib/profile/types";
-import { TailorPanel, type Application } from "./tailor-panel";
+import { TailorPanel, loadApplications, recordApplication, type Application } from "./tailor-panel";
 
 const SAMPLE_PROFILES = [
   { id: 46292, label: "Backend AI Engineer · 4.8y" },
@@ -55,8 +55,21 @@ export default function CandidatePage() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [tailoring, setTailoring] = useState<RankedJob[] | null>(null);
-  const [apps, setApps] = useState<Application[]>([]);
+  // Applications live in this browser; read them once so applied jobs can't be re-selected.
+  const [apps, setApps] = useState<Application[]>(() => (typeof window === "undefined" ? [] : loadApplications()));
   const fileInput = useRef<HTMLInputElement>(null);
+  const appliedIds = new Set(apps.map((a) => a.jobId));
+
+  // Whenever the application list changes, drop applied jobs from the selection.
+  function onApplied(next: Application[]) {
+    setApps(next);
+    const ids = new Set(next.map((a) => a.jobId));
+    setSelected((prev) => new Set([...prev].filter((id) => !ids.has(id))));
+  }
+
+  function markApplied(r: RankedJob) {
+    onApplied(recordApplication(r));
+  }
 
   async function upload(file: File) {
     setParsing(true);
@@ -93,7 +106,7 @@ export default function CandidatePage() {
       const res = await fetch("/api/match", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, useLLM }),
+        body: JSON.stringify({ ...body, useLLM, excludeJobIds: [...appliedIds] }),
       });
       if (!res.ok || !res.body) throw new Error((await res.json()).error ?? `HTTP ${res.status}`);
       const reader = res.body.getReader();
@@ -125,6 +138,7 @@ export default function CandidatePage() {
   }
 
   function toggle(jobId: number) {
+    if (appliedIds.has(jobId)) return;
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(jobId)) next.delete(jobId);
@@ -227,11 +241,18 @@ export default function CandidatePage() {
               <Summary run={run} onEdit={() => setStep("review")} onRestart={() => { setStep("upload"); setRun(null); setProfile(null); }} />
               <div className="mt-4 space-y-3">
                 {run.results.map((r) => (
-                  <JobCard key={r.job.id} r={r} selected={selected.has(r.job.id)} onToggle={() => toggle(r.job.id)} />
+                  <JobCard
+                    key={r.job.id}
+                    r={r}
+                    selected={selected.has(r.job.id)}
+                    applied={appliedIds.has(r.job.id)}
+                    onToggle={() => toggle(r.job.id)}
+                    onMarkApplied={() => markApplied(r)}
+                  />
                 ))}
               </div>
               {tailoring && profile && (
-                <TailorPanel profile={profile} jobs={tailoring} onClose={() => setTailoring(null)} onApplied={setApps} />
+                <TailorPanel profile={profile} jobs={tailoring} onClose={() => setTailoring(null)} onApplied={onApplied} />
               )}
               {apps.length > 0 && (
                 <section className="mt-6 rounded-xl border border-stone-200 bg-white p-4">
@@ -254,7 +275,7 @@ export default function CandidatePage() {
                 <button
                   disabled={selected.size === 0}
                   onClick={() => {
-                    setTailoring(run.results.filter((r) => selected.has(r.job.id)));
+                    setTailoring(run.results.filter((r) => selected.has(r.job.id) && !appliedIds.has(r.job.id)));
                     setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }), 50);
                   }}
                   className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
@@ -463,7 +484,19 @@ function Summary({ run, onEdit, onRestart }: { run: MatchRun; onEdit: () => void
   );
 }
 
-function JobCard({ r, selected, onToggle }: { r: RankedJob; selected: boolean; onToggle: () => void }) {
+function JobCard({
+  r,
+  selected,
+  applied,
+  onToggle,
+  onMarkApplied,
+}: {
+  r: RankedJob;
+  selected: boolean;
+  applied: boolean;
+  onToggle: () => void;
+  onMarkApplied: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const { job, pre, evaluation: e } = r;
   const v = e ? VERDICT_STYLE[e.verdict] : null;
@@ -499,9 +532,18 @@ function JobCard({ r, selected, onToggle }: { r: RankedJob; selected: boolean; o
           )}
           {e && <div className="text-xs text-stone-500">goal fit {e.dimensions.goal_alignment.score}/5</div>}
           <div className="text-xs text-stone-500">match {pre.score}/100</div>
-          <label className="mt-1 flex items-center gap-1 text-xs">
-            <input type="checkbox" checked={selected} onChange={onToggle} /> select
-          </label>
+          {applied ? (
+            <span className="mt-1 rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700">Applied ✓</span>
+          ) : (
+            <>
+              <label className="mt-1 flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={selected} onChange={onToggle} /> select
+              </label>
+              <button onClick={onMarkApplied} className="text-xs text-stone-500 underline hover:text-stone-900">
+                Mark as applied
+              </button>
+            </>
+          )}
         </div>
       </div>
 

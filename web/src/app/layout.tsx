@@ -26,8 +26,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/candidate/screening" className="text-stone-600 hover:text-stone-900">
               Screening
             </Link>
-            <Link href="/screening" className="ml-auto text-stone-600 hover:text-stone-900">
-              Recruiter
+            <Link href="/recruiter" className="ml-auto text-stone-600 hover:text-stone-900" title="Recruiter: top 10 applicants from the last 24 hours">
+              Shortlist
+            </Link>
+            <Link href="/screening" className="text-stone-600 hover:text-stone-900" title="Recruiter: AI screening rounds">
+              Screening rounds
             </Link>
           </nav>
         </header>
