@@ -13,10 +13,12 @@ const Body = z.object({
   candidateEmail: z.email().max(200).nullable().optional(),
   hiristCandidateId: z.number().int().positive().nullable().optional(),
   mode: z.enum(SCREEN_MODES).optional(),
+  /** Short stage-demo round: 10 min, 3 follow-ups, repo pre-filled from DEMO_REPO_URL. */
+  demo: z.boolean().optional(),
 });
 
 /**
- * POST /api/screening { jobId, candidateName, candidateEmail?, hiristCandidateId?, mode? }
+ * POST /api/screening { jobId, candidateName, candidateEmail?, hiristCandidateId?, mode?, demo? }
  * The invite "email" is simulated: it shows up in the candidate's Screening tab (/candidate/screening).
  * Creates an invite. The plan (mode, challenge, rubric) is generated once per
  * job and reused for every candidate of that job.
@@ -66,6 +68,7 @@ export async function GET(request: Request) {
       helpCount: s.help.length,
       overall: s.evaluation?.overall ?? null,
       recommendation: s.evaluation?.recommendation ?? null,
+      demo: s.demo?.kind ?? null,
     })),
   );
 }

@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheGet, cacheSet } from "@/lib/cache";
+import type { ScreeningSession } from "./types";
 
 /**
  * If a submitted link is a public GitHub repo, pull a small digest (metadata,
@@ -74,6 +75,12 @@ export async function digestFromSubmission(fields: Record<string, string>): Prom
     }
   }
   return null;
+}
+
+/** The repo the interviewer and evaluator read: a fixed digest for sample candidates, GitHub otherwise. */
+export async function repoForSession(s: ScreeningSession): Promise<RepoDigest | null> {
+  if (s.demo?.repoDigest) return s.demo.repoDigest;
+  return s.submission ? digestFromSubmission(s.submission.fields) : null;
 }
 
 export function formatDigest(d: RepoDigest | null): string {

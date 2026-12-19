@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { buildDigest, formatPrototype } from "./digest";
 import { extractZip, isZipMagic, LIMITS } from "./extract";
-import { digestFromSubmission, formatDigest } from "./repo";
+import { formatDigest, repoForSession } from "./repo";
 import { getSession, submissionDir, updateSession } from "./store";
 import type { ScreeningSession } from "./types";
 
@@ -82,6 +82,7 @@ export async function digestArchive(id: string) {
 /** Everything the interviewer and evaluator know about the code: GitHub repo (if any) and the zipped prototype. */
 export async function submissionContext(s: ScreeningSession): Promise<string> {
   if (!s.submission) return "(no submission)";
-  const repo = await digestFromSubmission(s.submission.fields);
+  // Sample (demo) candidates carry a fixed repo digest; everyone else is read from GitHub.
+  const repo = await repoForSession(s);
   return [`GitHub link: ${formatDigest(repo)}`, `Zipped prototype: ${formatPrototype(s.digest)}`].join("\n\n");
 }

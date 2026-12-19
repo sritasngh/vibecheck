@@ -1,0 +1,597 @@
+{
+  "id": "sample-aarav-6564-round",
+  "reviewId": "sample-aarav-6564-review",
+  "createdAt": "2026-12-18T10:15:03.646Z",
+  "candidate": {
+    "name": "Aarav Mehta",
+    "hiristId": null
+  },
+  "plan": {
+    "mode": "build",
+    "mode_reason": "This is a hands-on frontend engineering role building React UIs and reusable components for client web apps, so the candidate should ship a small working prototype.",
+    "role_summary": "A junior React developer on Calio's experience engineering team who turns UX designs into responsive, performant React components and pages for client eCommerce and retail web apps.",
+    "intro_script": "Hi, welcome, and thanks for joining. This is the screening round for the React.js Developer role at Calio, on the experience engineering team. You'll build a small React prototype using any AI tools you like, and then we'll talk through your choices. To start, could you introduce yourself in about 60 to 90 seconds, covering your background and the frontend work you're most proud of?",
+    "challenge": {
+      "title": "Product Listing Page with Filters for a Luxury Retail Client",
+      "scenario": "Calio is building a new storefront for a luxury retail client. The UX studio has handed over a rough spec for the Product Listing Page (PLP). Shoppers browse a category such as handbags, filter by brand, price range and colour, sort the results, and add items to a wishlist.\n\nThe client's traffic is mostly mobile, so the page has to be responsive and feel fast on mid-range phones. Product cards will be reused on the home page and search page later, so the card should be built as a reusable component rather than one-off markup.\n\nYour job is to build a working slice of this PLP in React using mock data.",
+      "tasks": [
+        "Set up a React app (Vite, Create React App or Next.js, your choice) with a local JSON mock of about 30 to 40 products. Each product needs id, name, brand, price, colour, image URL and an inStock flag.",
+        "Build a reusable ProductCard component showing image, brand, name and price, with a clear out-of-stock state and a wishlist toggle.",
+        "Build the listing page with a responsive grid: 1 column on mobile, 2 on tablet, 3 to 4 on desktop.",
+        "Add filters for brand (multi-select), price range and colour, plus sorting by price low-to-high, price high-to-low and name. Filters must combine correctly and show an empty state when nothing matches.",
+        "Persist the wishlist and the active filters across a page refresh, for example with localStorage or URL query params.",
+        "Write a short README covering how to run the project and what you would build next."
+      ],
+      "constraints": [
+        "Skip auth, checkout, the cart page and any real backend. Mock data is fine.",
+        "Any styling approach is fine: plain CSS, CSS modules, Tailwind or a component library. Clean and usable matters more than pixel polish.",
+        "Redux is optional. Use it only if you think it fits, and be ready to explain why.",
+        "Deployment is optional. If it is quick, deploy to Vercel or Netlify.",
+        "AI tools are allowed and encouraged.",
+        "Aim for about 80 minutes."
+      ],
+      "deliverables": [
+        {
+          "key": "repo_url",
+          "label": "GitHub repository URL",
+          "kind": "url",
+          "required": true,
+          "hint": "A public repo containing your code and a README with run instructions."
+        },
+        {
+          "key": "demo_url",
+          "label": "Live demo URL",
+          "kind": "url",
+          "required": false,
+          "hint": "A Vercel, Netlify or similar link if you deployed the app."
+        }
+      ],
+      "stretch": [
+        "Keep filter state in URL query params so a filtered view can be shared.",
+        "Lazy-load images and use basic accessibility: keyboard-operable filters, alt text and ARIA on the wishlist toggle.",
+        "Add one or two Jest or React Testing Library tests for the filter and sort logic.",
+        "Debounce the price filter or memoize the derived product list."
+      ]
+    },
+    "question_bank": [
+      "Walk me through how you structured the app: which components you created, where the filter state lives, and why.",
+      "How did you decide between localStorage and URL params for persisting filters and the wishlist? What would you choose for a real eCommerce site, and why?",
+      "You computed filtered results inside the component, or reached for Redux or Context. Isn't that overkill, or alternatively not scalable enough? Defend your choice.",
+      "Now the catalogue has 5,000 products and filtering happens on the server through an API. What changes in your components and state handling, and how would you deal with loading states and race conditions?",
+      "Which parts did AI tools write for you? Tell me about something they got wrong or did poorly that you had to fix, such as filter logic, CSS breakpoints or accessibility.",
+      "If you had another two hours, or if this were going to production for a luxury brand, what would you change first?"
+    ],
+    "rubric_focus": {
+      "approach": "Breaks the PLP into sensible reusable components and keeps the product data and filtering logic separate from presentation, rather than writing one giant component.",
+      "decisions": "Makes deliberate choices about where state lives (local state, Context or Redux), how filters persist, and how filtered results are derived, and can explain each choice simply.",
+      "counter": "Push back on using Redux for a single page, on storing derived filtered lists in state instead of computing them, and on localStorage versus URL params. A strong defence weighs simplicity against shareability and future scale, without dogma.",
+      "depth": "Understands React fundamentals: re-render triggers, keys, useMemo/useEffect pitfalls, responsive CSS with grid or flex and media queries, and basic accessibility.",
+      "ai": "Used AI tools to move fast, can name concrete AI mistakes they caught (for example broken filter combinations, stale state or bad breakpoints), and understands every line they submitted.",
+      "execution": "The app runs from the README. Filters, sorting and the wishlist work correctly together, the layout holds up on mobile widths, and the empty and out-of-stock states exist.",
+      "experience": "Draws on real 1-2 years of React work, such as translating Figma designs, fixing cross-browser or responsive bugs, or collaborating with designers and PMs.",
+      "communication": "Explains decisions clearly and concisely in English, admits gaps honestly, and reasons out loud when asked about changed constraints."
+    },
+    "assistant_boundaries": "The assistant may clarify requirements, scope and what to skip. It may help with environment or setup issues such as npm errors and Vite or Next.js setup, and explain general React, CSS or JavaScript concepts. It must not write the components, the filter and sort logic or the styling for the candidate, and must not decide their state management or component structure. If asked, it should redirect the candidate to explain their own reasoning.",
+    "rubric": [
+      {
+        "key": "approach",
+        "criterion": "Problem framing & approach",
+        "weight": 20,
+        "look_for": "Understood the real problem, scoped it, chose a sensible plan before building. For this job: Breaks the PLP into sensible reusable components and keeps the product data and filtering logic separate from presentation, rather than writing one giant component."
+      },
+      {
+        "key": "decisions",
+        "criterion": "Decisions & trade-offs",
+        "weight": 25,
+        "look_for": "Made explicit choices, knows the alternatives and why they rejected them, honest about costs. For this job: Makes deliberate choices about where state lives (local state, Context or Redux), how filters persist, and how filtered results are derived, and can explain each choice simply."
+      },
+      {
+        "key": "counter",
+        "criterion": "Handling counter-questions",
+        "weight": 20,
+        "look_for": "Under pushback: defends with reasons, adapts when the challenge is right, admits gaps without bluffing. For this job: Push back on using Redux for a single page, on storing derived filtered lists in state instead of computing them, and on localStorage versus URL params. A strong defence weighs simplicity against shareability and future scale, without dogma."
+      },
+      {
+        "key": "depth",
+        "criterion": "Depth of thinking",
+        "weight": 15,
+        "look_for": "First principles, edge cases, failure modes, scale; reasons beyond the happy path. For this job: Understands React fundamentals: re-render triggers, keys, useMemo/useEffect pitfalls, responsive CSS with grid or flex and media queries, and basic accessibility."
+      },
+      {
+        "key": "ai",
+        "criterion": "AI collaboration & verification",
+        "weight": 10,
+        "look_for": "Directed AI tools deliberately, verified output, caught where the AI was wrong. For this job: Used AI tools to move fast, can name concrete AI mistakes they caught (for example broken filter combinations, stale state or bad breakpoints), and understands every line they submitted."
+      },
+      {
+        "key": "execution",
+        "criterion": "Execution",
+        "weight": 10,
+        "look_for": "The submitted work exists, runs or is coherent, and matches what they describe. For this job: The app runs from the README. Filters, sorting and the wishlist work correctly together, the layout holds up on mobile widths, and the empty and out-of-stock states exist."
+      }
+    ],
+    "job": {
+      "id": 6564,
+      "title": "React.js Developer - Javascript (1-2 yrs)",
+      "company": "Calio",
+      "family": "Frontend Developer",
+      "category": "Software Engineering",
+      "minExp": 1,
+      "maxExp": 2,
+      "skills": [
+        "UI",
+        "React.js",
+        "Javascript",
+        "HTML",
+        "CSS",
+        "Webpack",
+        "Vue.js",
+        "Redux",
+        "Progressive Web App",
+        "Next.js",
+        "ECMAScript"
+      ],
+      "mustHaves": [
+        "UI",
+        "React.js",
+        "Javascript",
+        "HTML",
+        "CSS"
+      ]
+    },
+    "durationMin": 120,
+    "followupTurns": 6,
+    "generatedAt": "2026-12-19T12:38:47.583Z"
+  },
+  "status": "completed",
+  "startedAt": "2026-12-18T11:15:03.646Z",
+  "deadline": "2026-12-18T13:15:03.646Z",
+  "intro": {
+    "transcript": "Hi, I'm Aarav. I've been a frontend developer for about a year and a half at a direct-to-consumer fashion startup in Bengaluru. Most of my work is React and TypeScript on the storefront. The thing I'm proudest of is rebuilding our product listing page: it was slow on mid-range Android phones, so I measured it, lazy-loaded the images with fixed aspect ratios to stop layout shift, and moved filtering off the main render path. Largest contentful paint went from about 4.1 seconds to 2.3. I also pair a lot with our designer on turning Figma into responsive components.",
+    "inputMode": "voice",
+    "sec": 74,
+    "at": "2026-12-18T11:17:03.646Z",
+    "latencySec": 1.8
+  },
+  "workStartedAt": "2026-12-18T11:18:03.646Z",
+  "submission": {
+    "fields": {
+      "repo_url": "https://github.com/aarav-m-dev/calio-plp",
+      "demo_url": "https://calio-plp-aarav.vercel.app"
+    },
+    "at": "2026-12-18T12:36:03.646Z",
+    "late": false,
+    "autoSubmitted": false
+  },
+  "help": [
+    {
+      "at": "2026-12-18T11:24:03.646Z",
+      "question": "The spec doesn't say if the price filter should be a slider or two inputs. Is either fine?",
+      "reply": "Either is fine. Pick what you think works best for mobile shoppers and be ready to explain why.",
+      "category": "clarification",
+      "refused": false
+    }
+  ],
+  "followup": [
+    {
+      "question": "Walk me through how you structured the app: which components you created, where the filter state lives, and why.",
+      "kind": "approach",
+      "answer": "Three layers. A data module with the mock JSON and one pure function, filterAndSort, that takes products and filters and returns the list. Then a useFilters hook that reads and writes the filters to the URL query string. And dumb presentational components: FilterPanel, SortSelect, ProductGrid and ProductCard. The filtered list is never stored anywhere. It's derived with useMemo from products plus filters, so there's one source of truth and nothing can go stale. The wishlist is a small context because the card needs it now and the header will need it later.",
+      "askedAt": "2026-12-18T12:36:33.646Z",
+      "answeredAt": "2026-12-18T12:37:17.046Z",
+      "inputMode": "voice",
+      "answerSec": 38,
+      "latencySec": 1.4,
+      "noAnswer": false
+    },
+    {
+      "question": "You put the filters in the URL but the wishlist in localStorage. Why split them like that?",
+      "kind": "decision",
+      "answer": "They do different jobs. Filters describe a view, so they belong in the URL: you can share it, the back button works, and marketing can link straight to black handbags under fifty thousand. The wishlist is personal, I don't want it inside a link someone forwards. The cost is more parsing code, and I had to validate the params, because someone can type price equals banana and the page shouldn't crash. On a real site the wishlist would sync to the account once they log in.",
+      "askedAt": "2026-12-18T12:37:23.046Z",
+      "answeredAt": "2026-12-18T12:38:05.146Z",
+      "inputMode": "voice",
+      "answerSec": 36,
+      "latencySec": 2.1,
+      "noAnswer": false
+    },
+    {
+      "question": "With ten filters your URL gets unreadable and every checkbox pushes browser history. Isn't localStorage simply the better choice?",
+      "kind": "counter",
+      "answer": "It's simpler, but you lose sharing and SEO landing pages, and for a storefront those matter. The history problem is real, so I use replaceState for filter changes, not push: back takes you off the page, not through every checkbox. For readability I keep short keys and comma-separated values. If the PM told me sharing doesn't matter, I'd switch to localStorage. It's about an hour of work because the hook hides where the state lives.",
+      "askedAt": "2026-12-18T12:38:11.146Z",
+      "answeredAt": "2026-12-18T12:38:48.946Z",
+      "inputMode": "voice",
+      "answerSec": 31,
+      "latencySec": 2.8,
+      "noAnswer": false
+    },
+    {
+      "question": "Now the catalogue has 5,000 products and filtering happens on the server. What changes, and how do you handle race conditions?",
+      "kind": "constraint_change",
+      "answer": "The pure function moves to the server and the hook stays the same. Each filter change triggers a fetch, debounced around 300 milliseconds for the price input. For races I'd abort the previous request with an AbortController so a slow old response can't overwrite a newer one, or just use React Query, which handles that plus caching. I'd add pagination or infinite scroll, keep the old results visible with a light loading state instead of flashing skeletons, and the facet counts would come from the API.",
+      "askedAt": "2026-12-18T12:38:54.946Z",
+      "answeredAt": "2026-12-18T12:39:36.846Z",
+      "inputMode": "voice",
+      "answerSec": 36,
+      "latencySec": 1.9,
+      "noAnswer": false
+    },
+    {
+      "question": "Which parts did AI tools write for you, and tell me about something they got wrong that you had to fix.",
+      "kind": "ai_usage",
+      "answer": "Cursor generated the forty mock products and the first draft of the grid CSS. I wrote the filter logic myself and asked Claude to review it. Its suggested version combined brand and colour with OR, so Gucci plus black showed every Gucci item plus every black item. I caught it because I'd written the test first: Gucci and black should return exactly two products. The AI's breakpoints also used max-width and fought my mobile-first CSS, so I rewrote those.",
+      "askedAt": "2026-12-18T12:39:42.846Z",
+      "answeredAt": "2026-12-18T12:40:21.446Z",
+      "inputMode": "voice",
+      "answerSec": 33,
+      "latencySec": 1.6,
+      "noAnswer": false
+    },
+    {
+      "question": "Your wishlist context means every card re-renders when one heart is toggled. With 5,000 items, isn't that a real problem?",
+      "kind": "counter",
+      "answer": "Fair point. Right now the context value is the whole set, so every consumer re-renders. With forty items it's about two milliseconds in the profiler, so I left it. At scale I'd memo ProductCard and pass a plain isWishlisted boolean from the grid, or use a small store with selectors so each card only subscribes to its own id. I honestly don't know the exact point where it starts to hurt. I'd measure on a low-end phone before changing it.",
+      "askedAt": "2026-12-18T12:40:27.446Z",
+      "answeredAt": "2026-12-18T12:41:07.646Z",
+      "inputMode": "voice",
+      "answerSec": 33,
+      "latencySec": 3.2,
+      "noAnswer": false
+    }
+  ],
+  "completedAt": "2026-12-18T12:41:13.646Z",
+  "evaluation": {
+    "overall": 76,
+    "recommendation": "shortlist",
+    "recommendationReason": "Score 76 ≥ 70, held up under counter-questions (8/10)",
+    "confidence": "high",
+    "headline": "Aarav is a candidate with a clear architectural mental model and reasoned trade-offs who engaged all counter-questions substantively and caught a real AI error with a test.",
+    "rubric": [
+      {
+        "key": "approach",
+        "criterion": "Problem framing & approach",
+        "weight": 20,
+        "score": 8,
+        "evidence": "A1 describes three clear layers (data module with pure filterAndSort, useFilters hook for URL state, presentational components) and explains derived state via useMemo. Submission README lists matching structure (src/lib/filterAndSort.ts, src/hooks/useFilters.ts, src/context/WishlistContext.tsx, component files). Scope cuts (server-side filtering, virtualised grid, a11y pass) are named as next steps in README.",
+        "assessed": true
+      },
+      {
+        "key": "decisions",
+        "criterion": "Decisions & trade-offs",
+        "weight": 25,
+        "score": 8,
+        "evidence": "A2 explains URL for filters vs localStorage for wishlist with reasons (sharing, back button, personal data kept out of forwarded links) and states the cost (parsing and validation of params). A1 justifies context for wishlist and derived list over stored state. Alternatives are discussed but the reasoning is not fully explored beyond these points.",
+        "assessed": true
+      },
+      {
+        "key": "counter",
+        "criterion": "Handling counter-questions",
+        "weight": 20,
+        "score": 8,
+        "evidence": "A3 defends URL over localStorage with concrete reasons (sharing, SEO landing pages), uses replaceState to address history concern, and concedes it would switch if sharing didn't matter. A6 accepts the re-render concern as valid, explains the current measurement, proposes memo or selector-based store, and honestly admits not knowing the threshold. Engages each challenge directly.",
+        "assessed": true
+      },
+      {
+        "key": "depth",
+        "criterion": "Depth of thinking",
+        "weight": 15,
+        "score": 7,
+        "evidence": "A4 raises race conditions unprompted-in-depth: AbortController or React Query, 300ms debounce, keeping stale results visible. A6 identifies context re-render scope. A5 describes breakpoint conflict (max-width vs mobile-first). Intro mentions LCP measurement and layout shift handling. Accessibility is only named as next step, not discussed in voice.",
+        "assessed": true
+      },
+      {
+        "key": "ai",
+        "criterion": "AI collaboration & verification",
+        "weight": 10,
+        "score": 8,
+        "evidence": "A5 names concrete AI error: Claude's OR-combination of brand and colour, caught by a test written first (Gucci + black should return two products). Also identifies Cursor's max-width breakpoints conflicting with mobile-first CSS. Clearly separates AI-generated mock data and CSS draft from self-written filter logic. README repeats this account.",
+        "assessed": true
+      },
+      {
+        "key": "execution",
+        "criterion": "Execution",
+        "weight": 10,
+        "score": 7,
+        "evidence": "Repo exists and matches described structure: README with run instructions, 40 mock products in src/data/products.json, filterAndSort with 8 tests including brand+colour combined and empty state, useFilters with URL sync, WishlistContext with localStorage. Demo URL provided. Out-of-stock state and responsive layout not directly verified in digest, so scored adequate-to-strong.",
+        "assessed": true
+      }
+    ],
+    "red_flags": [],
+    "critical_red_flag": false,
+    "signals": {
+      "workMinutes": 78,
+      "late": false,
+      "autoSubmitted": false,
+      "helpTotal": 1,
+      "helpSolutionRequests": 0,
+      "answers": 6,
+      "noAnswers": 0,
+      "typedAnswers": 0,
+      "medianLatencySec": 2,
+      "slowStarts": 0
+    },
+    "strengths": [
+      "Clear three-layer architecture (pure filter function, URL hook, presentational components) with derived state via useMemo, matching the submitted repo structure (A1, README).",
+      "Defends URL-vs-localStorage split with concrete reasons and states the cost of validation (A2, A3).",
+      "Concrete AI-verification case: caught OR-combination bug in AI-suggested filter logic via a test written first (A5, README)."
+    ],
+    "concerns": [
+      "Accessibility is deferred to next steps and not discussed in voice, despite being relevant to a filter panel and luxury storefront.",
+      "Re-render analysis in A6 is acknowledged but not verified beyond a rough profiler estimate; no explanation of memo or selector tradeoffs in depth.",
+      "Responsive layout and out-of-stock state were not explicitly probed in voice, so execution evidence rests on README and repo description rather than walkthrough."
+    ],
+    "ai_collaboration": "Delegated mock data and first-draft grid CSS to Cursor; wrote filter logic himself and used Claude for review. Caught Claude's OR-combination bug via test and identified Cursor's max-width breakpoints conflicting with mobile-first CSS. One help-desk request for a clarification (price input type), no solution requests.",
+    "help_dependence": "low",
+    "ownership_check": "Answers A1 through A6 show clear ownership of the filter logic, URL sync, wishlist context and the trade-offs behind them; he explains the test-first approach, the race-condition handling, and the re-render cost without relying on AI framing.",
+    "code": {
+      "overall": 64,
+      "source": "repo",
+      "params": [
+        {
+          "key": "coverage",
+          "label": "Requirements coverage",
+          "weight": 25,
+          "score": 8,
+          "evidence": "Repo digest shows src/data/products.json (40 mock products), src/components for FilterPanel, PriceRange, SortSelect, ProductGrid, ProductCard and EmptyState, src/lib/filterAndSort.ts, src/hooks/useFilters.ts for URL query params, and src/context/WishlistContext.tsx for localStorage wishlist. README documents run steps. Full component contents (grid breakpoints, wishlist toggle markup, out-of-stock state) were not shown, so those are inferred from file names only."
+        },
+        {
+          "key": "correctness",
+          "label": "API design & correctness",
+          "weight": 20,
+          "score": 7,
+          "evidence": "README states filter logic is AND across groups and OR within brand, and that an earlier OR-across-brand-and-colour bug was caught by a test. filterAndSort.ts and useFilters.ts are described as pure and validated respectively. Actual sort implementation, price bound handling and URL validation edge cases were not visible in the digest, so correctness is only partly verified."
+        },
+        {
+          "key": "errors",
+          "label": "Validation & error handling",
+          "weight": 20,
+          "score": 4,
+          "evidence": "useFilters.ts is described as validated, which covers invalid URL params. No error boundary, image load failure handling or localStorage parse-error handling was shown in the digest, so failure paths are largely unevidenced."
+        },
+        {
+          "key": "structure",
+          "label": "Code structure & quality",
+          "weight": 15,
+          "score": 7,
+          "evidence": "Clear folder separation: data/, lib/ for pure logic, hooks/, context/, components/. Filter logic is isolated from UI. Full file contents were not shown, so dead code and readability cannot be fully assessed."
+        },
+        {
+          "key": "tests",
+          "label": "Automated tests",
+          "weight": 10,
+          "score": 5,
+          "evidence": "tests/filterAndSort.test.ts has 8 cases per README, including combined brand+colour and empty state. Covers only the pure filter/sort logic; no tests for useFilters URL sync, WishlistContext persistence, or ProductCard out-of-stock/wishlist rendering are shown."
+        },
+        {
+          "key": "docs",
+          "label": "README & run instructions",
+          "weight": 10,
+          "score": 6,
+          "evidence": "README gives run and test commands, a structure overview, test summary, an honest AI-usage note and a next-steps list. It does not document trade-offs such as history.replaceState vs router, localStorage limits, or deployment, and the digest is truncated."
+        }
+      ],
+      "summary": "The submission delivers a Vite + React + TypeScript PLP with 40 mock products, pure filter/sort logic with unit tests, URL-synced validated filters, a localStorage wishlist context and reusable grid and card components, matching most of the brief. Evidence is limited to a truncated README and file listing, so UI behaviour, error handling and test depth beyond filter logic could not be verified."
+    },
+    "followups": {
+      "overall": 85,
+      "turns": [
+        {
+          "question": "Walk me through how you structured the app: which components you created, where the filter state lives, and why.",
+          "kind": "approach",
+          "answer": "Three layers. A data module with the mock JSON and one pure function, filterAndSort, that takes products and filters and returns the list. Then a useFilters hook that reads and writes the filters to the URL query string. And dumb presentational components: FilterPanel, SortSelect, ProductGrid and ProductCard. The filtered list is never stored anywhere. It's derived with useMemo from products plus filters, so there's one source of truth and nothing can go stale. The wishlist is a small context because the card needs it now and the header will need it later.",
+          "noAnswer": false,
+          "scores": [
+            {
+              "key": "relevance",
+              "label": "Answers the question",
+              "score": 9
+            },
+            {
+              "key": "accuracy",
+              "label": "Technical accuracy",
+              "score": 8
+            },
+            {
+              "key": "depth",
+              "label": "Depth & specificity",
+              "score": 8
+            },
+            {
+              "key": "ownership",
+              "label": "Ownership of the code",
+              "score": 9
+            }
+          ],
+          "score": 8.5,
+          "verdict": "Clearly walks through the data module, the useFilters hook, presentational components, and derived state via useMemo with a stated reason for each choice, all tied to their own code."
+        },
+        {
+          "question": "You put the filters in the URL but the wishlist in localStorage. Why split them like that?",
+          "kind": "decision",
+          "answer": "They do different jobs. Filters describe a view, so they belong in the URL: you can share it, the back button works, and marketing can link straight to black handbags under fifty thousand. The wishlist is personal, I don't want it inside a link someone forwards. The cost is more parsing code, and I had to validate the params, because someone can type price equals banana and the page shouldn't crash. On a real site the wishlist would sync to the account once they log in.",
+          "noAnswer": false,
+          "scores": [
+            {
+              "key": "relevance",
+              "label": "Answers the question",
+              "score": 9
+            },
+            {
+              "key": "accuracy",
+              "label": "Technical accuracy",
+              "score": 9
+            },
+            {
+              "key": "depth",
+              "label": "Depth & specificity",
+              "score": 8
+            },
+            {
+              "key": "ownership",
+              "label": "Ownership of the code",
+              "score": 8
+            }
+          ],
+          "score": 8.5,
+          "verdict": "Explains the view-versus-personal split with concrete trade-offs like shareability, back-button behavior, and the param validation cost, plus a sensible note on syncing to an account later."
+        },
+        {
+          "question": "With ten filters your URL gets unreadable and every checkbox pushes browser history. Isn't localStorage simply the better choice?",
+          "kind": "counter",
+          "answer": "It's simpler, but you lose sharing and SEO landing pages, and for a storefront those matter. The history problem is real, so I use replaceState for filter changes, not push: back takes you off the page, not through every checkbox. For readability I keep short keys and comma-separated values. If the PM told me sharing doesn't matter, I'd switch to localStorage. It's about an hour of work because the hook hides where the state lives.",
+          "noAnswer": false,
+          "scores": [
+            {
+              "key": "relevance",
+              "label": "Answers the question",
+              "score": 9
+            },
+            {
+              "key": "accuracy",
+              "label": "Technical accuracy",
+              "score": 9
+            },
+            {
+              "key": "depth",
+              "label": "Depth & specificity",
+              "score": 8
+            },
+            {
+              "key": "ownership",
+              "label": "Ownership of the code",
+              "score": 8
+            }
+          ],
+          "score": 8.5,
+          "verdict": "Defends the URL approach while conceding the real downsides, citing replaceState to avoid history pollution and explaining how the hook isolates the storage choice."
+        },
+        {
+          "question": "Now the catalogue has 5,000 products and filtering happens on the server. What changes, and how do you handle race conditions?",
+          "kind": "constraint_change",
+          "answer": "The pure function moves to the server and the hook stays the same. Each filter change triggers a fetch, debounced around 300 milliseconds for the price input. For races I'd abort the previous request with an AbortController so a slow old response can't overwrite a newer one, or just use React Query, which handles that plus caching. I'd add pagination or infinite scroll, keep the old results visible with a light loading state instead of flashing skeletons, and the facet counts would come from the API.",
+          "noAnswer": false,
+          "scores": [
+            {
+              "key": "relevance",
+              "label": "Answers the question",
+              "score": 9
+            },
+            {
+              "key": "accuracy",
+              "label": "Technical accuracy",
+              "score": 9
+            },
+            {
+              "key": "depth",
+              "label": "Depth & specificity",
+              "score": 8
+            },
+            {
+              "key": "ownership",
+              "label": "Ownership of the code",
+              "score": 6
+            }
+          ],
+          "score": 8,
+          "verdict": "Covers server-side filtering, debouncing, AbortController versus React Query for races, and keeping stale results visible, though the answer is somewhat generic and not tied closely to this repo."
+        },
+        {
+          "question": "Which parts did AI tools write for you, and tell me about something they got wrong that you had to fix.",
+          "kind": "ai_usage",
+          "answer": "Cursor generated the forty mock products and the first draft of the grid CSS. I wrote the filter logic myself and asked Claude to review it. Its suggested version combined brand and colour with OR, so Gucci plus black showed every Gucci item plus every black item. I caught it because I'd written the test first: Gucci and black should return exactly two products. The AI's breakpoints also used max-width and fought my mobile-first CSS, so I rewrote those.",
+          "noAnswer": false,
+          "scores": [
+            {
+              "key": "relevance",
+              "label": "Answers the question",
+              "score": 9
+            },
+            {
+              "key": "accuracy",
+              "label": "Technical accuracy",
+              "score": 8
+            },
+            {
+              "key": "depth",
+              "label": "Depth & specificity",
+              "score": 9
+            },
+            {
+              "key": "ownership",
+              "label": "Ownership of the code",
+              "score": 10
+            }
+          ],
+          "score": 9,
+          "verdict": "Gives a specific, verifiable account of an AI-introduced OR-versus-AND bug caught by a test written first, plus the max-width breakpoint conflict, which only the author would know."
+        },
+        {
+          "question": "Your wishlist context means every card re-renders when one heart is toggled. With 5,000 items, isn't that a real problem?",
+          "kind": "counter",
+          "answer": "Fair point. Right now the context value is the whole set, so every consumer re-renders. With forty items it's about two milliseconds in the profiler, so I left it. At scale I'd memo ProductCard and pass a plain isWishlisted boolean from the grid, or use a small store with selectors so each card only subscribes to its own id. I honestly don't know the exact point where it starts to hurt. I'd measure on a low-end phone before changing it.",
+          "noAnswer": false,
+          "scores": [
+            {
+              "key": "relevance",
+              "label": "Answers the question",
+              "score": 9
+            },
+            {
+              "key": "accuracy",
+              "label": "Technical accuracy",
+              "score": 8
+            },
+            {
+              "key": "depth",
+              "label": "Depth & specificity",
+              "score": 8
+            },
+            {
+              "key": "ownership",
+              "label": "Ownership of the code",
+              "score": 8
+            }
+          ],
+          "score": 8.3,
+          "verdict": "Acknowledges the re-render issue, cites a profiler measurement, offers memoization or a selector store as fixes, and honestly admits uncertainty about the threshold."
+        }
+      ]
+    },
+    "blend": {
+      "rubric": {
+        "weight": 40,
+        "score": 78
+      },
+      "code": {
+        "weight": 30,
+        "score": 64
+      },
+      "followups": {
+        "weight": 30,
+        "score": 85
+      }
+    },
+    "evaluatedAt": "2026-12-19T13:15:14.511Z"
+  },
+  "demo": {
+    "kind": "sample",
+    "repoDigest": {
+      "url": "https://github.com/aarav-m-dev/calio-plp",
+      "description": "Product listing page for a luxury retail storefront (Calio screening)",
+      "language": "TypeScript",
+      "pushedAt": "2026-12-18T12:35:03.646Z",
+      "files": [
+        ".gitignore",
+        "README.md",
+        "index.html",
+        "package.json",
+        "src/",
+        "tests/",
+        "tsconfig.json",
+        "vite.config.ts"
+      ],
+      "readme": "# Calio PLP\n\nVite + React + TypeScript. Product listing page with filters, sorting and a wishlist.\n\n## Run\nnpm install\nnpm run dev\nnpm test\n\n## Structure\n- src/data/products.json: 40 mock products\n- src/lib/filterAndSort.ts: pure filter + sort (AND across filter groups, OR within brand), unit tested\n- src/hooks/useFilters.ts: filters <-> URL query params (history.replaceState), validated\n- src/context/WishlistContext.tsx: wishlist in localStorage\n- src/components: FilterPanel, PriceRange, SortSelect, ProductGrid, ProductCard, EmptyState\n\n## Tests\ntests/filterAndSort.test.ts: 8 cases, including brand + colour combined and the empty state.\n\n## How I used AI\nCursor generated the mock data and a first draft of the grid CSS. I wrote the filter logic and had Claude review it; its draft combined brand and colour with OR, caught by my test.\n\n## Next\nServer-side filtering with React Query, a virtualised grid, an accessibility pass on the filter panel."
+    }
+  }
+}

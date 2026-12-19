@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { RepoDigest } from "./repo";
 
 /**
  * How a candidate is screened depends on the role:
@@ -122,6 +123,19 @@ export interface ScreeningPlan extends PlanDraft {
   durationMin: number;
   followupTurns: number;
   generatedAt: string;
+}
+
+/**
+ * Stage demo support.
+ * - live: a short round for the stage (fewer turns, short timer, links pre-filled, hold-to-talk on)
+ * - sample: a pre-scored example candidate loaded by `npm run demo:seed`; hidden from the candidate's Screening tab
+ */
+export interface DemoInfo {
+  kind: "live" | "sample";
+  /** Pre-filled deliverable values (live demo), e.g. { repo_url: "https://github.com/…" }. */
+  prefill?: Record<string, string>;
+  /** Fixed repo digest for sample candidates, so they never depend on GitHub on stage. */
+  repoDigest?: RepoDigest;
 }
 
 export type SessionStatus = "invited" | "intro" | "work" | "followup" | "completed";
@@ -314,6 +328,7 @@ export interface ScreeningSession {
   followup: VoiceTurn[];
   completedAt: string | null;
   evaluation: Evaluation | null;
+  demo?: DemoInfo;
 }
 
 /** One row in the candidate's Screening tab (the "you're shortlisted" email). */
@@ -329,7 +344,8 @@ export interface InboxItem {
 }
 
 /** What the candidate's browser is allowed to see. */
-export type CandidateView = Omit<ScreeningSession, "reviewId" | "evaluation" | "plan" | "submission" | "digest"> & {
+export type CandidateView = Omit<ScreeningSession, "reviewId" | "evaluation" | "plan" | "submission" | "digest" | "demo"> & {
+  demo?: Omit<DemoInfo, "repoDigest">;
   plan: Omit<ScreeningPlan, "rubric" | "rubric_focus" | "question_bank" | "assistant_boundaries" | "mode_reason">;
   submission: (Omit<NonNullable<ScreeningSession["submission"]>, "archive" | "linkChecks"> & {
     archive?: { sizeBytes: number; files: number };
@@ -339,7 +355,7 @@ export type CandidateView = Omit<ScreeningSession, "reviewId" | "evaluation" | "
 
 export function toCandidateView(s: ScreeningSession): CandidateView {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { reviewId, evaluation, plan, ...rest } = s;
+  const { reviewId, evaluation, plan, demo, ...rest } = s;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { rubric, rubric_focus, question_bank, assistant_boundaries, mode_reason, ...safePlan } = plan;
   // Server file locations, link checks and the digest stay on the server.
@@ -350,5 +366,12 @@ export function toCandidateView(s: ScreeningSession): CandidateView {
   const submission = sub
     ? { ...subRest, archive: archive ? { sizeBytes: archive.sizeBytes, files: archive.files?.length ?? 0 } : undefined }
     : null;
-  return { ...restNoDigest, submission, plan: safePlan, now: new Date().toISOString() };
+  return {
+    ...restNoDigest,
+    submission,
+    plan: safePlan,
+    // Demo flags only: the sample repo digest stays on the server.
+    ...(demo ? { demo: { kind: demo.kind, prefill: demo.prefill } } : {}),
+    now: new Date().toISOString(),
+  };
 }
