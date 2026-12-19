@@ -2,12 +2,10 @@ import "server-only";
 import { cacheGet, cacheSet } from "@/lib/cache";
 import { runSql } from "@/lib/hirist/api";
 import { jsonCompletion } from "@/lib/llm/divyam";
+import { skillsFor, weightOf } from "./skills";
 import {
-  CRITERIA,
-  type CriterionKey,
   type Deliverable,
   MODE_DURATION_MIN,
-  MODE_WEIGHTS,
   type RubricItem,
   MODE_FOLLOWUP_TURNS,
   PlanDraftSchema,
@@ -138,11 +136,11 @@ export async function getScreeningPlan(
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { description, ...jobMeta } = job;
   if (data.challenge) data.challenge.deliverables = normalizeDeliverables(data.challenge.deliverables, opts.mode ?? data.mode);
-  const rubric: RubricItem[] = (Object.entries(MODE_WEIGHTS[mode]) as [CriterionKey, number][]).map(([key, weight]) => ({
-    key,
-    criterion: CRITERIA[key].label,
-    weight,
-    look_for: `${CRITERIA[key].desc}. For this job: ${data.rubric_focus[key] ?? ""}`.trim(),
+  const rubric: RubricItem[] = skillsFor(mode).map((skill) => ({
+    key: skill.key,
+    criterion: skill.label,
+    weight: weightOf(skill, mode),
+    look_for: `${skill.desc}. For this job: ${data.rubric_focus[skill.key] ?? ""}`.trim(),
   }));
   const plan: ScreeningPlan = {
     ...data,

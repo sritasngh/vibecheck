@@ -167,7 +167,7 @@ Each follow-up question is generated live by Divyam (about 5 s) and tagged with 
 ## 5. Scoring
 
 ### Fixed rubric
-Criteria and weights are **fixed in code** (`CRITERIA`, `MODE_WEIGHTS` in `types.ts`), so every candidate and every job uses the same scale. The plan only adds what good looks like for each criterion in this job.
+Criteria and weights are **fixed in code**, one skill file per criterion in `web/src/lib/screening/skills/` (weights, how it's probed, anchors, red flags, and when it counts as assessed; see [08](08-screening-deep-dive.md#3-skills-every-ai-check-in-its-own-file)), so every candidate and every job uses the same scale. The plan only adds what good looks like for each criterion in this job.
 
 | Criterion | build / design | case | interview |
 |---|---|---|---|
@@ -188,22 +188,23 @@ Criteria and weights are **fixed in code** (`CRITERIA`, `MODE_WEIGHTS` in `types
    - typed answers
    - help requests, including requests for the solution
    - work minutes, late, auto-submitted
-2. **The model scores each criterion from 0 to 10** against fixed anchors, with quoted evidence (Q3, A5, intro, submission):
+2. **Each skill is checked for whether this session tested it at all.** A skill never probed (e.g. AI use was never asked) is **not assessed**: it is left out and the other weights are rescaled.
+3. **The model scores each assessed skill from 0 to 10** against that skill's anchors, with quoted evidence (Q3, A5, intro, submission):
    - 9–10 exceptional · 7–8 strong · 5–6 adequate · 3–4 weak · 0–2 none or contradictory
    - No evidence means 3 or lower.
    - **Counter-questions:** defending a choice with reasons, or updating it for a good reason, scores well. Bluffing, ignoring the challenge, or folding without reasons scores badly.
    - **Silences:** two or more silences or slow starts are flagged as possible look-ups.
-3. **The overall score** (0–100) is the weighted average, computed in code.
-4. **The verdict is computed in code**, not by the model:
+4. **The overall score** (0–100) is the weighted average over assessed skills, computed in code.
+5. **The verdict is computed in code**, not by the model:
 
 | Verdict | Rule |
 |---|---|
-| **shortlist** | overall ≥ 70 **and** counter-questions ≥ 6/10 **and** confidence isn't low |
+| **shortlist** | overall ≥ 70 **and** counter-questions were tested **and** scored ≥ 6/10 **and** confidence isn't low |
 | **reject** | overall < 50, **or** a critical red flag (for example, the work isn't theirs) |
 | **maybe** | everything else, with the reason ("strong score but weak under counter-questions", "too little evidence: do a live interview"…) |
 
-5. **Confidence** (low / medium / high) comes from how many real answers there were and whether work was submitted.
-6. **Also reported:** red flags, strengths, concerns, an AI-collaboration summary, help dependence, and an **ownership check** (do the voice answers show they understand their own work?).
+6. **Confidence** (low / medium / high) comes from how many real answers there were, whether work was submitted, and how much of the rubric's weight was actually assessed (under 50% → low).
+7. **Also reported:** red flags, strengths, concerns, an AI-collaboration summary, help dependence, and an **ownership check** (do the voice answers show they understand their own work?).
 
 **Fairness rules:**
 - Never uses name, gender, age, accent or background.
@@ -277,8 +278,10 @@ Criteria and weights are **fixed in code** (`CRITERIA`, `MODE_WEIGHTS` in `types
 ### Code map
 ```
 web/src/lib/screening/
-  types.ts        modes, timers, turn counts, NO_START_SEC, fixed CRITERIA + MODE_WEIGHTS,
+  types.ts        modes, timers, turn counts, NO_START_SEC, CRITERION_KEYS,
                   question kinds, session/evaluation types, candidate-safe view
+  skills/         one file per AI check (weights per mode, probes, anchors, red flags, assessed());
+                  index.ts: skillsFor(mode), untestedSkills(session), skillBrief
   plan.ts         job (Hirist SQL) → Divyam plan; normalizeDeliverables; fixed rubric; cached per job+mode
   session.ts      state machine, silence/latency handling, intro reply, auto-evaluate on completion
   interviewer.ts  help assistant, counter-question follow-up interviewer, intro reply, closing line

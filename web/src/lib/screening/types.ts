@@ -37,28 +37,11 @@ export const MODE_FOLLOWUP_TURNS: Record<ScreenMode, number> = {
 export const NO_START_SEC = 15;
 
 /**
- * Fixed rubric, so every candidate (and every job) is scored on the same scale.
- * Anyone can ship a prototype with AI tools now, so the build itself weighs
- * little: thinking, decisions and how they handle pushback weigh most.
+ * The fixed checks every candidate is scored on. Each one is a skill file in
+ * ./skills (weights per mode, how it's probed, anchors, red flags).
  */
-export const CRITERIA = {
-  approach: { label: "Problem framing & approach", desc: "Understood the real problem, scoped it, chose a sensible plan before building" },
-  decisions: { label: "Decisions & trade-offs", desc: "Made explicit choices, knows the alternatives and why they rejected them, honest about costs" },
-  counter: { label: "Handling counter-questions", desc: "Under pushback: defends with reasons, adapts when the challenge is right, admits gaps without bluffing" },
-  depth: { label: "Depth of thinking", desc: "First principles, edge cases, failure modes, scale; reasons beyond the happy path" },
-  ai: { label: "AI collaboration & verification", desc: "Directed AI tools deliberately, verified output, caught where the AI was wrong" },
-  execution: { label: "Execution", desc: "The submitted work exists, runs or is coherent, and matches what they describe" },
-  experience: { label: "Relevant experience & impact", desc: "Concrete, owned examples with outcomes and numbers, not team-level generalities" },
-  communication: { label: "Communication", desc: "Clear, structured, concise; adapts explanation to the listener" },
-} as const;
-export type CriterionKey = keyof typeof CRITERIA;
-
-export const MODE_WEIGHTS: Record<ScreenMode, Partial<Record<CriterionKey, number>>> = {
-  build: { approach: 20, decisions: 25, counter: 20, depth: 15, ai: 10, execution: 10 },
-  design: { approach: 20, decisions: 25, counter: 20, depth: 15, ai: 10, execution: 10 },
-  case: { approach: 25, decisions: 25, counter: 20, depth: 15, ai: 5, execution: 10 },
-  interview: { experience: 25, decisions: 25, counter: 20, depth: 20, communication: 10 },
-};
+export const CRITERION_KEYS = ["approach", "decisions", "counter", "depth", "ai", "execution", "experience", "communication"] as const;
+export type CriterionKey = (typeof CRITERION_KEYS)[number];
 
 export const QUESTION_KINDS = ["approach", "decision", "counter", "constraint_change", "ai_usage", "experience", "reflection"] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
@@ -184,7 +167,8 @@ export interface Evaluation {
   recommendationReason: string;
   confidence: "low" | "medium" | "high";
   headline: string;
-  rubric: { key?: string; criterion: string; weight: number; score: number; evidence: string }[];
+  /** assessed=false: the skill was never probed this session, so it's left out of the weighted score. */
+  rubric: { key?: string; criterion: string; weight: number; score: number; evidence: string; assessed?: boolean }[];
   red_flags?: string[];
   critical_red_flag?: boolean;
   signals?: SessionSignals;

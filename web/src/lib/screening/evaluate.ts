@@ -2,13 +2,17 @@ import "server-only";
 import { z } from "zod";
 import { jsonCompletion } from "@/lib/llm/divyam";
 import { digestFromSubmission, formatDigest } from "./repo";
+import { skillBrief, skillsFor, weightOf } from "./skills";
 import type { Evaluation, ScreeningSession, SessionSignals } from "./types";
-import { CRITERIA, MODE_LABEL, MODE_WEIGHTS } from "./types";
+import { MODE_LABEL } from "./types";
 
 /**
  * Precise, comparable scoring:
- * - fixed rubric and weights per mode (thinking, decisions and counter-question handling weigh most)
- * - the LLM scores each criterion 0-10 against behavioural anchors, with quoted evidence
+ * - fixed skills and weights per mode, one file each in ./skills (thinking, decisions and
+ *   counter-question handling weigh most)
+ * - a skill that was never probed this session is "not assessed": it drops out and the other
+ *   weights are rescaled, instead of a default low mark dragging the score down
+ * - the LLM scores each assessed skill 0-10 against that skill's anchors, with quoted evidence
  * - measured signals (latency, silences, help use, timing) are computed here, not guessed
  * - the overall score and the shortlist decision are computed in code from fixed thresholds
  */
@@ -62,18 +66,24 @@ export function computeSignals(s: ScreeningSession): SessionSignals {
   };
 }
 
-function confidenceFor(sig: SessionSignals, s: ScreeningSession): Evaluation["confidence"] {
+/** Share of the mode's weight that must be assessed for a confident verdict. */
+const MIN_ASSESSED_WEIGHT = 70;
+
+function confidenceFor(sig: SessionSignals, s: ScreeningSession, assessedWeight: number): Evaluation["confidence"] {
   const spoken = sig.answers - sig.noAnswers;
   const hasWork = s.plan.mode === "interview" || Boolean(s.submission);
-  if (spoken >= Math.max(4, s.plan.followupTurns - 1) && hasWork) return "high";
+  if (assessedWeight < 50) return "low";
+  if (spoken >= Math.max(4, s.plan.followupTurns - 1) && hasWork && assessedWeight >= MIN_ASSESSED_WEIGHT) return "high";
   if (spoken >= 3) return "medium";
   return "low";
 }
 
 export async function evaluateSession(s: ScreeningSession): Promise<Evaluation> {
-  const weights = MODE_WEIGHTS[s.plan.mode];
-  const keys = Object.keys(weights) as (keyof typeof CRITERIA)[];
-  const focus = new Map(s.plan.rubric.map((r) => [r.key ?? r.criterion, r.look_for]));
+  const mode = s.plan.mode;
+  const skills = skillsFor(mode);
+  const scored = skills.filter((k) => k.assessed(s));
+  const skipped = skills.filter((k) => !k.assessed(s));
+  const jobFocus = new Map(Object.entries(s.plan.rubric_focus ?? {}));
   const repo = s.submission ? await digestFromSubmission(s.submission.fields) : null;
   const sig = computeSignals(s);
 
@@ -91,7 +101,9 @@ Anchors (use the whole scale, be calibrated):
 - 5-6: adequate. Some reasoning, but generic or shallow in places.
 - 3-4: weak. Vague, dodges, or significant misunderstandings.
 - 0-2: no evidence, or contradicts their own work.
-If there is no evidence for a criterion, score it 3 or lower and say "no evidence".
+Each skill below has its own anchors for what strong, adequate and weak look like: use them.
+If a listed skill turns out to have no real evidence, score it 3 or lower and say "no evidence".
+Score ONLY the skills listed under SKILLS TO SCORE. Skills marked NOT ASSESSED were never probed; ignore them.
 
 Counter-questions ("counter" and "constraint_change" questions): reward defending a choice with reasons, OR updating it when the challenge is valid and explaining why. Penalise bluffing, ignoring the challenge, or folding without reasons.
 Silences: a "NO ANSWER" turn means they stayed silent past the limit and we moved on. Repeated silences or very slow starts on factual questions may mean they were looking answers up; note it as a red flag only when there's a pattern (2 or more).
@@ -99,8 +111,9 @@ Speech-to-text: transcripts may contain recognition errors. Judge substance, not
 Fairness: never use name, gender, age, accent or background.`,
     user: `ROLE: ${s.plan.job.title} at ${s.plan.job.company ?? "?"} · ${s.plan.job.minExp ?? "?"}-${s.plan.job.maxExp ?? "?"} yrs · ${MODE_LABEL[s.plan.mode]}
 
-CRITERIA TO SCORE (key: what good looks like)
-${keys.map((k) => `- ${k}: ${focus.get(k) ?? CRITERIA[k].desc}`).join("\n")}
+SKILLS TO SCORE (use these keys)
+${scored.map((k) => skillBrief(k, jobFocus.get(k.key))).join("\n\n")}
+${skipped.length ? `\nNOT ASSESSED (never probed this session, do not score): ${skipped.map((k) => k.key).join(", ")}` : ""}
 
 CHALLENGE
 ${s.plan.challenge ? `${s.plan.challenge.title}\n${s.plan.challenge.scenario}\nTasks: ${s.plan.challenge.tasks.join(" | ")}` : "none (voice interview only)"}
@@ -134,27 +147,32 @@ ${
   });
 
   const byKey = new Map(data.scores.map((x) => [x.key, x]));
-  const rubric = keys.map((k) => {
-    const hit = byKey.get(k);
+  const rubric = skills.map((k) => {
+    const assessed = k.assessed(s);
+    const hit = assessed ? byKey.get(k.key) : undefined;
     return {
-      key: k,
-      criterion: CRITERIA[k].label,
-      weight: weights[k] ?? 0,
-      score: Math.max(0, Math.min(10, Math.round((hit?.score ?? 0) * 10) / 10)),
-      evidence: hit?.evidence ?? "no evidence",
+      key: k.key,
+      criterion: k.label,
+      weight: weightOf(k, mode),
+      score: assessed ? Math.max(0, Math.min(10, Math.round((hit?.score ?? 0) * 10) / 10)) : 0,
+      evidence: assessed ? (hit?.evidence ?? "no evidence") : "Not assessed: never probed in this session, left out of the score",
+      assessed,
     };
   });
-  const total = rubric.reduce((a, r) => a + r.weight, 0) || 1;
-  const overall = Math.round((rubric.reduce((a, r) => a + r.score * r.weight, 0) / total) * 10);
-  const counter = rubric.find((r) => r.key === "counter")?.score ?? 0;
-  const confidence = confidenceFor(sig, s);
+  const counted = rubric.filter((r) => r.assessed);
+  const assessedWeight = counted.reduce((a, r) => a + r.weight, 0);
+  const overall = assessedWeight ? Math.round((counted.reduce((a, r) => a + r.score * r.weight, 0) / assessedWeight) * 10) : 0;
+  const counterRow = rubric.find((r) => r.key === "counter");
+  const counterTested = Boolean(counterRow?.assessed);
+  const counter = counterRow?.score ?? 0;
+  const confidence = confidenceFor(sig, s, assessedWeight);
 
   let recommendation: Evaluation["recommendation"];
   let recommendationReason: string;
   if (data.critical_red_flag) {
     recommendation = "reject";
     recommendationReason = `Critical red flag: ${data.red_flags[0] ?? "see concerns"}`;
-  } else if (overall >= SHORTLIST_AT && counter >= 6 && confidence !== "low") {
+  } else if (overall >= SHORTLIST_AT && counterTested && counter >= 6 && confidence !== "low") {
     recommendation = "shortlist";
     recommendationReason = `Score ${overall} ≥ ${SHORTLIST_AT}, held up under counter-questions (${counter}/10)`;
   } else if (overall < REJECT_BELOW) {
@@ -164,7 +182,9 @@ ${
     recommendation = "maybe";
     recommendationReason =
       overall >= SHORTLIST_AT
-        ? counter < 6
+        ? !counterTested
+          ? `Score ${overall}, but counter-questions were never tested: consider a live interview`
+          : counter < 6
           ? `Score ${overall}, but weak under counter-questions (${counter}/10)`
           : "Strong score but too little evidence (low confidence): consider a live interview"
         : `Score ${overall}, between ${REJECT_BELOW} and ${SHORTLIST_AT}`;

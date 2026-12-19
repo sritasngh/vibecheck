@@ -136,15 +136,25 @@ export function ReviewApp({ reviewId }: { reviewId: string }) {
             )}
             <table className="w-full text-sm">
               <tbody>
-                {ev.rubric.map((r, i) => (
-                  <tr key={i} className="border-t border-stone-100 align-top">
-                    <td className="py-2 pr-3 font-medium">
-                      {r.criterion} <span className="font-normal text-stone-400">{r.weight}%</span>
-                    </td>
-                    <td className="w-16 py-2 pr-3 font-semibold">{r.score}/10</td>
-                    <td className="py-2 text-stone-600">{r.evidence}</td>
-                  </tr>
-                ))}
+                {ev.rubric.map((r, i) =>
+                  r.assessed === false ? (
+                    <tr key={i} className="border-t border-stone-100 align-top text-stone-400">
+                      <td className="py-2 pr-3 font-medium">
+                        {r.criterion} <span className="font-normal line-through">{r.weight}%</span>
+                      </td>
+                      <td className="w-16 py-2 pr-3 text-xs">not assessed</td>
+                      <td className="py-2 italic">{r.evidence}</td>
+                    </tr>
+                  ) : (
+                    <tr key={i} className="border-t border-stone-100 align-top">
+                      <td className="py-2 pr-3 font-medium">
+                        {r.criterion} <span className="font-normal text-stone-400">{r.weight}%</span>
+                      </td>
+                      <td className="w-16 py-2 pr-3 font-semibold">{r.score}/10</td>
+                      <td className="py-2 text-stone-600">{r.evidence}</td>
+                    </tr>
+                  ),
+                )}
               </tbody>
             </table>
             <div className="grid gap-4 sm:grid-cols-2">

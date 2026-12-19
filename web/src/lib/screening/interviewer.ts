@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { jsonCompletion, MODELS } from "@/lib/llm/divyam";
+import { untestedSkills } from "./skills";
 import type { HelpEntry, QuestionKind, ScreeningSession } from "./types";
 import { MODE_LABEL, QUESTION_KINDS } from "./types";
 
@@ -92,6 +93,13 @@ export async function nextFollowupQuestion(
   const counters = kinds.filter((k) => k === "counter").length;
   const last = asked[asked.length - 1];
   const remaining = budget - asked.length;
+  // Skills in this round's rubric that no question has touched yet: cover them before the turns run out.
+  const untested = untestedSkills(s);
+  const coverage = untested.length
+    ? `Not yet tested: ${untested.map((k) => `${k.label} (ask: ${k.probes.join(" or ")})`).join("; ")}. ${
+        untested.length >= remaining ? "Turns are running out: the next question MUST test one of these." : "Cover these before the round ends."
+      }`
+    : "Every skill in the rubric has been probed at least once.";
 
   const plan = isInterview
     ? "experience → decision → counter → constraint_change → counter → experience → decision → reflection"
@@ -129,6 +137,8 @@ Default order: ${plan}. Adapt it:
 - If the last answer was strong, raise the difficulty (counter or constraint_change).
 - If the last turn was NO ANSWER: move forward. Switch to a DIFFERENT topic (never re-ask or rephrase the skipped one), using constraint_change, ai_usage, decision on another part, or experience.
 - Ask at least 2 counter questions in total (asked so far: ${counters}; turns left: ${remaining}).
+- At most 2 counters on the same point. After two, move to a different decision or topic.
+- Coverage: ${coverage}
 - Reference concrete details from their submission or earlier answers so it can't be answered generically.
 Style: one question, under 40 words, conversational, no praise ("great answer"), no preamble. Never repeat a question.`,
     user: `QUESTION BANK / ANGLES
