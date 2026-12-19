@@ -15,6 +15,7 @@ interface Row {
   helpCount: number;
   overall: number | null;
   recommendation: string | null;
+  demo: "live" | "sample" | null;
 }
 
 interface Created {
@@ -26,6 +27,7 @@ interface Created {
 }
 
 const SAMPLE_JOBS = [
+  { id: 6564, label: "React.js dev, 1-2 yrs → build" },
   { id: 125518, label: "Java/Kafka engineer → build" },
   { id: 125500, label: "Product designer → design" },
   { id: 125501, label: "PM, warehouse systems → case" },
@@ -45,6 +47,7 @@ export default function ScreeningAdmin() {
   const [name, setName] = useState("");
   const [hiristId, setHiristId] = useState("");
   const [mode, setMode] = useState<"" | ScreenMode>("");
+  const [demo, setDemo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
@@ -87,6 +90,7 @@ export default function ScreeningAdmin() {
           candidateName: name,
           hiristCandidateId: hiristId ? Number(hiristId) : null,
           ...(mode ? { mode } : {}),
+          ...(demo ? { demo: true } : {}),
         }),
       });
       const data = await res.json();
@@ -173,6 +177,12 @@ export default function ScreeningAdmin() {
             ))}
           </select>
         </label>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} className="mt-1 accent-rose-600" />
+          <span>
+            <b>Short demo round</b> <span className="text-stone-500">(for the stage: 10 minutes, 3 follow-up questions, repo link pre-filled from DEMO_REPO_URL, hold-to-talk on)</span>
+          </span>
+        </label>
         <div className="sm:col-span-2">
           <button disabled={busy} className="rounded-full bg-indigo-600 px-6 py-2.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
             {busy ? "Reading the JD and designing the round… (~20s first time)" : "Shortlist & send invite"}
@@ -232,7 +242,17 @@ export default function ScreeningAdmin() {
             )}
             {rows.map((r) => (
               <tr key={r.id} className="border-t border-stone-100">
-                <td className="px-4 py-2 font-medium">{r.candidate.name}</td>
+                <td className="px-4 py-2 font-medium">
+                  {r.candidate.name}
+                  {r.demo === "sample" && (
+                    <span className="ml-2 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-stone-500" title="Example candidate loaded for the demo">
+                      sample
+                    </span>
+                  )}
+                  {r.demo === "live" && (
+                    <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-rose-700">live demo</span>
+                  )}
+                </td>
                 <td className="px-4 py-2 text-stone-600">
                   {r.job.title} <span className="text-stone-400">#{r.job.id}</span>
                 </td>

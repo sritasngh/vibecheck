@@ -9,6 +9,8 @@ import { createOrbGL } from "./orb-shader";
  * The AI speaks (ElevenLabs audio through an analyser), the caption reveals in
  * time with the voice, then the mic opens by itself and the turn ends after a
  * pause (voice-activity detection). Nothing to click on the orb.
+ * Hold-to-talk mode (noisy rooms, the stage demo): nothing is recorded until the
+ * candidate holds the button or the Space bar, and releasing it sends the answer.
  */
 
 // ---------------------------------------------------------------- shared audio
@@ -198,6 +200,7 @@ export function VoiceTurn({
   silenceMs = 2200,
   thinkingLabel = "Thinking",
   noStartSec = NO_START_SEC,
+  pushToTalk = false,
   onAnswer,
   onSpoken,
 }: {
@@ -210,6 +213,8 @@ export function VoiceTurn({
   thinkingLabel?: string;
   /** No speech this long after the question → recorded as no answer, and we move on. */
   noStartSec?: number;
+  /** Record only while the button / Space is held (no auto turn-ending, no silence rule). */
+  pushToTalk?: boolean;
   /** Receives FormData with "audio" or "text". Throw to let the candidate retry. */
   onAnswer?: (form: FormData) => Promise<void>;
   /** Called when the AI finishes speaking and listen=false. */
@@ -223,6 +228,8 @@ export function VoiceTurn({
   const [heard, setHeard] = useState(false);
   const [reveal, setReveal] = useState<{ ms: number; at: number } | null>(null);
   const [waitLeft, setWaitLeft] = useState<number | null>(null);
+  const [holding, setHolding] = useState(false);
+  const pttRef = useRef<{ down: () => void; up: () => void } | null>(null);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const levelRef = useRef(0);
@@ -280,12 +287,23 @@ export function VoiceTurn({
     const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     const chunks: Blob[] = [];
     let cancelled = false;
+    let tooShort = false;
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     let firstVoiceMs: number | null = null;
-    rec.onstop = () => {
+    const release = () => {
       node.disconnect();
       stopLoop();
       setWaitLeft(null);
+      setHolding(false);
+      pttRef.current = null;
+    };
+    rec.onstop = () => {
+      // Hold-to-talk tap that was too short: discard it and keep the turn open.
+      if (tooShort) {
+        tooShort = false;
+        return;
+      }
+      release();
       if (cancelled || !alive.current) return;
       const form = new FormData();
       form.append("audio", new Blob(chunks, { type: rec.mimeType || mime }), `answer.${ext}`);
@@ -295,12 +313,41 @@ export function VoiceTurn({
     finishRef.current = (cancel = false) => {
       cancelled = cancel;
       if (rec.state === "recording") rec.stop();
+      else if (cancel) release();
     };
-    rec.start(500);
+
+    const t0 = performance.now();
+    let holdAt = 0;
+    if (pushToTalk) {
+      pttRef.current = {
+        down: () => {
+          if (rec.state !== "inactive") return;
+          chunks.length = 0;
+          holdAt = performance.now();
+          if (firstVoiceMs === null) firstVoiceMs = holdAt - t0;
+          rec.start(250);
+          setHolding(true);
+          setHeard(true);
+        },
+        up: () => {
+          if (rec.state !== "recording") return;
+          setHolding(false);
+          const held = performance.now() - holdAt;
+          holdAt = 0;
+          if (held < 600) {
+            tooShort = true;
+            firstVoiceMs = null;
+            setHeard(false);
+          }
+          rec.stop();
+        },
+      };
+    } else {
+      rec.start(500);
+    }
     setPhase("listening");
 
     // Calibrate to the room for 400ms, then end after `silenceMs` of quiet once they've spoken.
-    const t0 = performance.now();
     let floor = 0;
     let floorN = 0;
     let speechMs = 0;
@@ -313,6 +360,16 @@ export function VoiceTurn({
       const level = rms(analyser, buf);
       levelRef.current = Math.min(1, level * 6);
       const since = now - t0;
+      if (pushToTalk) {
+        // The candidate decides when the turn starts and ends; only drive the orb and the clock.
+        const sec = holdAt ? Math.floor((now - holdAt) / 1000) : 0;
+        if (sec !== shownSec) {
+          shownSec = sec;
+          setElapsed(sec);
+        }
+        rafRef.current = requestAnimationFrame(loop);
+        return;
+      }
       if (since < 400) {
         floor += level;
         floorN++;
@@ -355,7 +412,7 @@ export function VoiceTurn({
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
-  }, [maxSec, silenceMs, noStartSec, send, stopLoop]);
+  }, [maxSec, silenceMs, noStartSec, pushToTalk, send, stopLoop]);
 
   const speak = useCallback(async () => {
     if (started.current) return;
@@ -436,6 +493,28 @@ export function VoiceTurn({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Hold-to-talk with the Space bar too (ignored while typing in a field).
+  useEffect(() => {
+    if (!pushToTalk || phase !== "listening") return;
+    const typingIn = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat || typingIn(e)) return;
+      e.preventDefault();
+      pttRef.current?.down();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || typingIn(e)) return;
+      e.preventDefault();
+      pttRef.current?.up();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [pushToTalk, phase]);
+
   const sendTyped = () => {
     if (!text.trim()) return;
     finishRef.current(true);
@@ -454,7 +533,11 @@ export function VoiceTurn({
         : phase === "speaking"
           ? "Interviewer"
           : phase === "listening"
-            ? heard
+            ? pushToTalk
+              ? holding
+                ? `Recording · ${mmss(elapsed)} · release to send`
+                : "Your turn · hold to talk"
+              : heard
               ? `Listening · ${mmss(elapsed)}`
               : waitLeft !== null
                 ? `Moving on in ${waitLeft}…`
@@ -501,8 +584,25 @@ export function VoiceTurn({
 
       {error && <p className="mt-3 max-w-xl text-center text-sm text-red-700">{error}</p>}
 
-      <div className="mt-4 flex h-9 flex-wrap items-center justify-center gap-4 text-sm">
-        {phase === "listening" && heard && (
+      <div className="mt-4 flex min-h-9 flex-wrap items-center justify-center gap-4 text-sm">
+        {phase === "listening" && pushToTalk && !typing && (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              pttRef.current?.down();
+            }}
+            onPointerUp={() => pttRef.current?.up()}
+            onPointerCancel={() => pttRef.current?.up()}
+            onContextMenu={(e) => e.preventDefault()}
+            className={`select-none rounded-full px-7 py-2.5 font-semibold shadow transition ${
+              holding ? "scale-105 bg-rose-600 text-white" : "bg-stone-900 text-white hover:bg-stone-800"
+            }`}
+          >
+            {holding ? "● Recording… release to send" : "Hold to talk (or Space)"}
+          </button>
+        )}
+        {phase === "listening" && heard && !pushToTalk && (
           <button
             type="button"
             onClick={() => finishRef.current()}

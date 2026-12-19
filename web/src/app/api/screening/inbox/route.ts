@@ -7,7 +7,8 @@ import type { InboxItem } from "@/lib/screening/types";
  * candidate-safe fields are returned, never the review token or rubric.
  */
 export async function GET() {
-  const items: InboxItem[] = (await listSessions()).map((s) => ({
+  // Sample candidates (demo seed) are other people: never in this candidate's tab.
+  const items: InboxItem[] = (await listSessions()).filter((s) => s.demo?.kind !== "sample").map((s) => ({
     id: s.id,
     createdAt: s.createdAt,
     candidateName: s.candidate.name,

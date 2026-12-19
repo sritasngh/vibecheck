@@ -25,6 +25,21 @@ function useCountdown(deadline: string | null, skewMs: number) {
   return left;
 }
 
+/** Hold-to-talk preference: on by default in a live demo round (noisy hall), remembered per browser. */
+function usePushToTalk(view: CandidateView | null) {
+  const [ptt, setPtt] = useState<boolean | null>(null);
+  let value = ptt;
+  if (value === null) {
+    const saved = typeof window !== "undefined" ? localStorage.getItem("vibecheck:ptt") : null;
+    value = saved !== null ? saved === "1" : view?.demo?.kind === "live";
+  }
+  const set = (on: boolean) => {
+    localStorage.setItem("vibecheck:ptt", on ? "1" : "0");
+    setPtt(on);
+  };
+  return [value, set] as const;
+}
+
 const fmt = (ms: number) => {
   const s = Math.floor(ms / 1000);
   const h = Math.floor(s / 3600);
@@ -64,6 +79,7 @@ export function ScreenApp({ id }: { id: string }) {
   );
 
   const left = useCountdown(view?.deadline ?? null, skew);
+  const [ptt, setPtt] = usePushToTalk(view);
 
   if (!view) {
     return (
@@ -85,9 +101,19 @@ export function ScreenApp({ id }: { id: string }) {
             {plan.job.title} · {plan.job.company ?? "Hirist"} · {MODE_LABEL[plan.mode]}
           </span>
           <Stepper status={view.status} mode={plan.mode} />
+          {view.demo?.kind === "live" && (
+            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">Live demo</span>
+          )}
+          <label
+            className="ml-auto flex cursor-pointer select-none items-center gap-2 text-xs text-stone-500"
+            title="Noisy room? Record only while you hold the button or the Space bar."
+          >
+            <input type="checkbox" checked={ptt} onChange={(e) => setPtt(e.target.checked)} className="accent-indigo-600" />
+            Hold to talk
+          </label>
           {showTimer && (
             <span
-              className={`ml-auto rounded-full px-3 py-1 font-mono text-sm font-semibold ${
+              className={`rounded-full px-3 py-1 font-mono text-sm font-semibold ${
                 left! < 5 * 60_000 ? "bg-red-100 text-red-700" : left! < 15 * 60_000 ? "bg-amber-100 text-amber-800" : "bg-stone-100 text-stone-800"
               }`}
               title="Time left in this round"
@@ -106,17 +132,18 @@ export function ScreenApp({ id }: { id: string }) {
         <Welcome
           view={view}
           busy={busy}
+          ptt={ptt}
           onStart={() => void run(() => api(`/api/screening/${id}/start`, { method: "POST" }))}
         />
       )}
 
-      {view.status === "intro" && <IntroStage id={id} view={view} accept={accept} />}
+      {view.status === "intro" && <IntroStage id={id} view={view} accept={accept} ptt={ptt} />}
 
       {view.status === "work" && plan.challenge && (
         <Workspace id={id} view={view} left={left} onSubmitted={accept} />
       )}
 
-      {view.status === "followup" && <FollowUp id={id} view={view} accept={accept} />}
+      {view.status === "followup" && <FollowUp id={id} view={view} accept={accept} ptt={ptt} />}
 
       {view.status === "completed" && (
         <VoiceStage step="Done" title="That's a wrap. Thank you!">
@@ -170,7 +197,7 @@ function Stepper({ status, mode }: { status: CandidateView["status"]; mode: Cand
   );
 }
 
-function Welcome({ view, busy, onStart }: { view: CandidateView; busy: boolean; onStart: () => void }) {
+function Welcome({ view, busy, ptt, onStart }: { view: CandidateView; busy: boolean; ptt: boolean; onStart: () => void }) {
   const { plan } = view;
   const [mic, setMic] = useState<"unknown" | "blocked">("unknown");
   const [asking, setAsking] = useState(false);
@@ -242,8 +269,14 @@ function Welcome({ view, busy, onStart }: { view: CandidateView; busy: boolean; 
         </p>
       )}
       <p className="mt-4 text-xs text-stone-400">
-        It&apos;s a conversation: after each question the mic opens by itself. If you don&apos;t start answering within about{" "}
-        {NO_START_SEC} seconds, we move on to the next question.
+        {ptt ? (
+          <>Hold to talk is on: after each question, hold the button (or the Space bar) while you answer and let go to send.</>
+        ) : (
+          <>
+            It&apos;s a conversation: after each question the mic opens by itself. If you don&apos;t start answering within about{" "}
+            {NO_START_SEC} seconds, we move on to the next question.
+          </>
+        )}
       </p>
     </main>
   );
@@ -265,7 +298,8 @@ function Workspace({
   const challenge = view.plan.challenge!;
   const draftKey = `vibecheck:${id}:draft`;
   const [fields, setFields] = useState<Record<string, string>>(() => {
-    const server = view.submission?.fields ?? {};
+    // Live demo: links come pre-filled so the stage run skips the 80 minutes of building.
+    const server = { ...(view.demo?.prefill ?? {}), ...(view.submission?.fields ?? {}) };
     if (typeof window === "undefined") return server;
     try {
       return { ...server, ...JSON.parse(localStorage.getItem(draftKey) ?? "{}") };
@@ -365,6 +399,9 @@ function Workspace({
       <section className="rounded-2xl border border-stone-200 bg-white p-6 lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
         <h2 className="font-semibold">Your submission</h2>
         <p className="mt-1 text-sm text-stone-500">Saved in this browser as you type{saved ? ` · synced ${saved}` : ""}.</p>
+        {view.demo?.prefill && (
+          <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">Live demo: the repo link is pre-filled so we can skip the build time.</p>
+        )}
         <div className="mt-4 space-y-4">
           {challenge.deliverables.map((d) => (
             <DeliverableField
@@ -510,7 +547,7 @@ function VoiceStage({ step, title, children }: { step: string; title: string; ch
   );
 }
 
-function IntroStage({ id, view, accept }: { id: string; view: CandidateView; accept: (v: CandidateView) => void }) {
+function IntroStage({ id, view, accept, ptt }: { id: string; view: CandidateView; accept: (v: CandidateView) => void; ptt: boolean }) {
   const [next, setNext] = useState<CandidateView | null>(null);
 
   if (next?.intro?.ack) {
@@ -542,6 +579,7 @@ function IntroStage({ id, view, accept }: { id: string; view: CandidateView; acc
         silenceMs={2600}
         thinkingLabel="Listening back…"
         noStartSec={20}
+        pushToTalk={ptt}
         onAnswer={async (form) => {
           const v = await api<CandidateView>(`/api/screening/${id}/intro`, { method: "POST", body: form });
           if (v.status === "work" && v.intro?.ack) setNext(v);
@@ -552,7 +590,7 @@ function IntroStage({ id, view, accept }: { id: string; view: CandidateView; acc
   );
 }
 
-function FollowUp({ id, view, accept }: { id: string; view: CandidateView; accept: (v: CandidateView) => void }) {
+function FollowUp({ id, view, accept, ptt }: { id: string; view: CandidateView; accept: (v: CandidateView) => void; ptt: boolean }) {
   const idx = view.followup.findIndex((t) => t.answer === null);
   const isInterview = view.plan.mode === "interview";
   const total = view.plan.followupTurns;
@@ -574,6 +612,7 @@ function FollowUp({ id, view, accept }: { id: string; view: CandidateView; accep
           maxSec={180}
           silenceMs={2400}
           thinkingLabel="Thinking about what you said…"
+          pushToTalk={ptt}
           onAnswer={async (form) => {
             accept(await api<CandidateView>(`/api/screening/${id}/answer`, { method: "POST", body: form }));
           }}

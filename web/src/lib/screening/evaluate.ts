@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { jsonCompletion } from "@/lib/llm/divyam";
-import { digestFromSubmission, formatDigest } from "./repo";
+import { formatDigest, repoForSession } from "./repo";
 import { skillBrief, skillsFor, weightOf } from "./skills";
 import type { Evaluation, ScreeningSession, SessionSignals } from "./types";
 import { MODE_LABEL } from "./types";
@@ -84,7 +84,7 @@ export async function evaluateSession(s: ScreeningSession): Promise<Evaluation> 
   const scored = skills.filter((k) => k.assessed(s));
   const skipped = skills.filter((k) => !k.assessed(s));
   const jobFocus = new Map(Object.entries(s.plan.rubric_focus ?? {}));
-  const repo = s.submission ? await digestFromSubmission(s.submission.fields) : null;
+  const repo = await repoForSession(s);
   const sig = computeSignals(s);
 
   const { data } = await jsonCompletion({

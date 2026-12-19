@@ -2,9 +2,24 @@ import "server-only";
 import { evaluateSession } from "./evaluate";
 import { closingLine, introAck, nextFollowupQuestion } from "./interviewer";
 import { getScreeningPlan } from "./plan";
-import { digestFromSubmission, formatDigest } from "./repo";
+import { formatDigest, repoForSession } from "./repo";
 import { getSession, newToken, saveSession, updateSession } from "./store";
-import type { ScreenMode, ScreeningSession } from "./types";
+import type { DemoInfo, ScreenMode, ScreeningPlan, ScreeningSession } from "./types";
+
+/** Stage demo: a short round with the repo already filled in. */
+export const DEMO_ROUND = { durationMin: 10, followupTurns: 3 };
+
+/** Pre-fill the first two link fields from DEMO_REPO_URL / DEMO_SITE_URL (web/.env.local). */
+function demoPrefill(plan: ScreeningPlan): Record<string, string> | undefined {
+  const urls = [process.env.DEMO_REPO_URL, process.env.DEMO_SITE_URL];
+  const links = (plan.challenge?.deliverables ?? []).filter((d) => d.kind === "url");
+  const prefill: Record<string, string> = {};
+  links.slice(0, 2).forEach((d, i) => {
+    if (urls[i]) prefill[d.key] = urls[i]!;
+  });
+  return Object.keys(prefill).length ? prefill : undefined;
+}
+
 
 /** Submissions this long after the deadline are still accepted but flagged late. */
 const GRACE_MS = 2 * 60_000;
@@ -24,11 +39,17 @@ export async function createSession(input: {
   candidateEmail?: string | null;
   hiristCandidateId?: number | null;
   mode?: ScreenMode;
+  /** Short stage-demo round (see DEMO_ROUND). */
+  demo?: boolean;
+  /** Fixed tokens, for the demo seed script only (never from the API). */
+  ids?: { id: string; reviewId: string };
 }): Promise<ScreeningSession> {
-  const plan = await getScreeningPlan(input.jobId, { mode: input.mode });
+  const base = await getScreeningPlan(input.jobId, { mode: input.mode });
+  const plan: ScreeningPlan = input.demo ? { ...base, ...DEMO_ROUND } : base;
+  const demo: DemoInfo | undefined = input.demo ? { kind: "live", prefill: demoPrefill(plan) } : undefined;
   const s: ScreeningSession = {
-    id: newToken(),
-    reviewId: newToken(),
+    id: input.ids?.id ?? newToken(),
+    reviewId: input.ids?.reviewId ?? newToken(),
     createdAt: new Date().toISOString(),
     candidate: {
       name: input.candidateName.trim().slice(0, 80),
@@ -46,6 +67,7 @@ export async function createSession(input: {
     followup: [],
     completedAt: null,
     evaluation: null,
+    ...(demo ? { demo } : {}),
   };
   await saveSession(s);
   return s;
@@ -137,7 +159,7 @@ export async function saveWork(id: string, fields: Record<string, string>, opts:
 async function askNextFollowup(id: string) {
   const s = await getSession(id);
   if (!s || s.status !== "followup") return;
-  const repo = s.plan.mode === "interview" || !s.submission ? null : await digestFromSubmission(s.submission.fields);
+  const repo = s.plan.mode === "interview" ? null : await repoForSession(s);
   const next = await nextFollowupQuestion(s, formatDigest(repo));
   await mustUpdate(id, (cur) => {
     if (cur.status !== "followup") return;

@@ -10,5 +10,6 @@
 | 06 | [Job matching](06-job-matching.md) | Candidate side: resume → top 15 jobs, scoring weights |
 | 07 | [AI screening round](07-screening.md) | Recruiter + candidate: role-adaptive round, voice orb, counter-questions, scoring |
 | 08 | [Screening deep dive and Q&A](08-screening-deep-dive.md) | How it was built, the 8 skill files, scoring math with a worked example, 32 critical questions with answers |
+| 09 | [Stage demo runbook](09-demo-runbook.md) | One-command demo setup, sample candidates, the 5-minute script, what to do when something breaks |
 
 App setup and code map: [web/README.md](../web/README.md).
