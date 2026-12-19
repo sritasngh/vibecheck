@@ -42,11 +42,15 @@ def _display(c: dict) -> dict:
     }
 
 
-async def run_for_job(job_id, dry_run: bool | None = None, anchor: str | None = None) -> dict:
+async def run_for_job(job_id, dry_run: bool | None = None, anchor: str | None = None, demo: bool = False) -> dict:
+    """demo=True: real Hirist applications from the 24h ending at DATA_CUTOFF, presented as the 24h before now.
+    Candidates, skills and scores are real; only the dates are shifted. The report says so in `demo`."""
     dry_run = config.DRY_RUN if dry_run is None else dry_run
     async with hirist_session() as h:
         job = normalize_job(await h.get_job(job_id))
-        start, end = window_for(_trigger(anchor))
+        shown_trigger = _trigger(None if demo else anchor)
+        source_trigger = _trigger(config.DATA_CUTOFF) if demo else shown_trigger
+        start, end = window_for(source_trigger)
 
         # Step 0: applicants whose applied_on day overlaps the window, deduped by candidate
         apps = await h.list_all_applications(job_id)
@@ -109,7 +113,12 @@ async def run_for_job(job_id, dry_run: bool | None = None, anchor: str | None = 
                 "mandatory_skills": [k["skill"] for k in job["job_skills"] if k["is_mandatory"]]},
         "model": config.MODEL,
         "note": None if cands else "no applications in the window",
-        "window": {"start": start.isoformat(), "trigger": end.isoformat(),
+        "demo": ({"source_window": {"start": start.isoformat(), "end": end.isoformat()},
+                  "shift_hours": round((shown_trigger - end).total_seconds() / 3600, 1),
+                  "note": "Demo data: real Hirist applications from the source window, shown as the last 24 hours"}
+                 if demo else None),
+        "window": {"start": (shown_trigger - (end - start)).isoformat() if demo else start.isoformat(),
+                   "trigger": shown_trigger.isoformat() if demo else end.isoformat(),
                    "note": "applied_on is date-only: applications dated any day that overlaps the 24h window are included, "
                            "so up to 24h of extra applications can be counted"},
         "applicants": len(cands), "passed_filters": len(passed), "ranked_pool": pool_size,

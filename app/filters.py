@@ -4,6 +4,8 @@ Skill coverage is deliberately not a filter. Expects jobs/candidates already pas
 """
 import re
 
+from . import config
+
 _ALIASES = {"postgres": "postgresql", "js": "javascript", "node": "nodejs", "node.js": "nodejs",
             "k8s": "kubernetes", "reactjs": "react", "react.js": "react", "genai": "generative ai"}
 # Job locations that accept anyone (Hirist uses these instead of a city).
@@ -54,6 +56,11 @@ def apply_filters(job: dict, cand: dict) -> list[str]:
     min_exp = job.get("min_experience_yrs") or 0
     if (cand.get("total_experience_yrs") or 0) < min_exp:
         failed.append(f"min_experience: {cand.get('total_experience_yrs')} < {min_exp}")
+
+    max_exp = job.get("max_experience_yrs")
+    total = cand.get("total_experience_yrs") or 0
+    if max_exp and total > max_exp + config.MAX_EXPERIENCE_TOLERANCE_YRS:
+        failed.append(f"max_experience: {total} > {max_exp} + {config.MAX_EXPERIENCE_TOLERANCE_YRS:g} tolerance")
 
     if str(job.get("work_mode", "")).lower() != "remote" and not location_ok(job.get("job_locations") or [], cand):
         failed.append(f"location: {cand.get('current_city')!r} not in job cities and not open to relocate")

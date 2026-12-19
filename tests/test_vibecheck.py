@@ -282,7 +282,7 @@ def test_rank_endpoint_passes_integer_job_id(isolated, monkeypatch):
     from app import main
     seen = {}
 
-    async def fake_run(job_id, dry_run=None, anchor=None):
+    async def fake_run(job_id, dry_run=None, anchor=None, demo=False):
         seen["job_id"] = job_id
         return {"ok": True}
     monkeypatch.setattr(main, "run_for_job", fake_run)
@@ -298,3 +298,58 @@ def test_report_carries_recruiter_profile_but_prompt_stays_blind(isolated, monke
     prof = rep["top"][0]["profile"]
     assert prof["name"] == "Ankit Arora" and prof["skill_report"]["mandatory_total"] == 7
     assert rep["job"]["mandatory_skills"][0] == "Forward Deployment Engineering"
+
+
+def test_demo_mode_replays_cutoff_window_as_now(isolated, monkeypatch):
+    # Real applications are dated 15 Dec; demo runs "now" and still finds them, labelled as demo.
+    apps = [{"candidate_id": 1, "applied_on": "2026-12-15"}, {"candidate_id": 2, "applied_on": "2026-12-10"}]
+    cands = {i: {**STRONG_CAND, "id": i} for i in (1, 2)}
+
+    @asynccontextmanager
+    async def fake_session():
+        yield FakeMCP(apps, cands)
+    monkeypatch.setattr(pipeline, "hirist_session", fake_session)
+    monkeypatch.setattr(scorer, "score_candidate", lambda job, c: {"total": 50.0, "breakdown": {}, "strengths": [], "concerns": []})
+    rep = asyncio.run(pipeline.run_for_job(125147, dry_run=True, demo=True))
+    assert rep["applicants"] == 1 and rep["top"][0]["candidate_id"] == 1
+    assert rep["demo"]["source_window"]["end"].startswith("2026-12-15T23:59")
+    assert rep["window"]["trigger"] > "2026-12-16"  # shown as now, not as the data cut-off
+    assert rep["demo"]["shift_hours"] > 0
+
+
+def test_demo_forces_dry_run(isolated, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main
+    seen = {}
+
+    async def fake_run(job_id, dry_run=None, anchor=None, demo=False):
+        seen.update(dry_run=dry_run, demo=demo)
+        return {"ok": True}
+    monkeypatch.setattr(main, "run_for_job", fake_run)
+    monkeypatch.setattr(config, "ADMIN_TOKEN", "secret")
+    r = TestClient(main.app).post("/jobs/1/rank?demo=true&dry_run=false", headers={"X-Admin-Token": "secret"})
+    assert r.status_code == 200 and seen == {"dry_run": True, "demo": True}
+
+
+def test_non_demo_report_has_no_demo_block(isolated, monkeypatch):
+    rep = _run(monkeypatch, [{"candidate_id": 1, "applied_on": "2026-12-15"}], {1: {**STRONG_CAND, "id": 1}})
+    assert rep["demo"] is None
+
+
+def test_overqualified_candidate_is_a_near_miss():
+    j = normalize_job({**REAL_JOB, "min_experience_yrs": 1, "max_experience_yrs": 3})
+    c = normalize_candidate({**STRONG_CAND, "total_experience_yrs": 8.2})
+    failed = filters.apply_filters(j, c)
+    assert any(f.startswith("max_experience") for f in failed)
+
+
+def test_slightly_over_max_within_tolerance_passes():
+    j = normalize_job({**REAL_JOB, "min_experience_yrs": 1, "max_experience_yrs": 3})
+    c = normalize_candidate({**STRONG_CAND, "total_experience_yrs": 4.5})
+    assert filters.apply_filters(j, c) == []
+
+
+def test_missing_max_experience_does_not_filter():
+    j = normalize_job({**REAL_JOB, "max_experience_yrs": None})
+    c = normalize_candidate({**STRONG_CAND, "total_experience_yrs": 30})
+    assert not any(f.startswith("max_experience") for f in filters.apply_filters(j, c))

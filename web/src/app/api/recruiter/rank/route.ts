@@ -8,7 +8,7 @@ export const maxDuration = 300;
 const API = process.env.VIBECHECK_API_URL ?? "http://127.0.0.1:8000";
 
 export async function POST(request: Request) {
-  let body: { jobId?: unknown; trigger?: unknown };
+  let body: { jobId?: unknown; trigger?: unknown; demo?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -19,7 +19,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "jobId must be a positive integer" }, { status: 400 });
   }
   const params = new URLSearchParams({ dry_run: "true" });
-  if (typeof body.trigger === "string" && body.trigger) {
+  if (body.demo === true) params.set("demo", "true");
+  if (typeof body.trigger === "string" && body.trigger && body.demo !== true) {
     const t = new Date(body.trigger);
     if (Number.isNaN(t.getTime())) return Response.json({ error: "trigger must be an ISO datetime" }, { status: 400 });
     params.set("anchor", t.toISOString());

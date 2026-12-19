@@ -56,6 +56,7 @@ interface Report {
   invites: { candidate_id: number; status: string }[];
   dry_run: boolean;
   run_id: number;
+  demo: { source_window: { start: string; end: string }; shift_hours: number; note: string } | null;
 }
 interface JobOption {
   id: number;
@@ -92,6 +93,7 @@ export default function RecruiterPage() {
   const [jobs, setJobs] = useState<JobOption[]>([]);
   const [jobId, setJobId] = useState("");
   const [trigger, setTrigger] = useState(""); // empty = now
+  const [demo, setDemo] = useState(true); // replay the 24h ending at the data cut-off, shown as "now"
   const [running, setRunning] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [report, setReport] = useState<Report | null>(null);
@@ -120,7 +122,11 @@ export default function RecruiterPage() {
       const res = await fetch("/api/recruiter/rank", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobId: Number(jobId), trigger: trigger ? `${trigger}:00Z` : undefined }),
+        body: JSON.stringify({
+          jobId: Number(jobId),
+          demo,
+          trigger: !demo && trigger ? `${trigger}:00Z` : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
@@ -143,6 +149,17 @@ export default function RecruiterPage() {
       </p>
 
       <section className="mt-6 rounded-xl border border-stone-200 bg-white p-5">
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+          <label className="flex items-center gap-2 font-medium">
+            <input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} />
+            Demo mode
+          </label>
+          <span className="text-amber-900">
+            {demo
+              ? "Shows the last 24 hours of real Hirist applications (ending 15 Dec 2026) as if they happened just now. Candidates, skills and scores are real; only the dates are shifted."
+              : "Live window: uses the time you pick. Hirist's data ends 15 Dec 2026, so later times find no applications."}
+          </span>
+        </div>
         <div className="flex flex-wrap items-end gap-4">
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium">Job ID</span>
@@ -154,18 +171,22 @@ export default function RecruiterPage() {
               onChange={(e) => setJobId(e.target.value.replace(/\D/g, ""))}
             />
           </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Run as of (UTC)</span>
-            <input className={input} type="datetime-local" value={trigger} onChange={(e) => setTrigger(e.target.value)} />
-          </label>
-          <div className="flex gap-2 pb-0.5 text-xs">
-            <button onClick={() => setTrigger("")} className="rounded border border-stone-300 px-2 py-1 hover:bg-stone-50">
-              Now
-            </button>
-            <button onClick={() => setTrigger(DATA_CUTOFF)} className="rounded border border-stone-300 px-2 py-1 hover:bg-stone-50">
-              Data cut-off (15 Dec)
-            </button>
-          </div>
+          {!demo && (
+            <>
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-medium">Run as of (UTC)</span>
+                <input className={input} type="datetime-local" value={trigger} onChange={(e) => setTrigger(e.target.value)} />
+              </label>
+              <div className="flex gap-2 pb-0.5 text-xs">
+                <button onClick={() => setTrigger("")} className="rounded border border-stone-300 px-2 py-1 hover:bg-stone-50">
+                  Now
+                </button>
+                <button onClick={() => setTrigger(DATA_CUTOFF)} className="rounded border border-stone-300 px-2 py-1 hover:bg-stone-50">
+                  Data cut-off (15 Dec)
+                </button>
+              </div>
+            </>
+          )}
           <button
             onClick={rank}
             disabled={!jobId || running}
@@ -175,13 +196,16 @@ export default function RecruiterPage() {
           </button>
         </div>
         <p className="mt-3 text-xs text-stone-500">
-          {trigger ? `Window: 24 hours ending ${trigger.replace("T", " ")} UTC.` : "Window: the 24 hours before now."} Hirist&apos;s
-          data ends on 15 Dec 2026, so &quot;now&quot; finds no applications until new data arrives. Runs from this page are dry
-          runs: invites are recorded, not sent.
+          {demo
+            ? "Demo window: 24 hours ending 15 Dec 2026 23:59 UTC, shown as the 24 hours before now."
+            : trigger
+              ? `Window: 24 hours ending ${trigger.replace("T", " ")} UTC.`
+              : "Window: the 24 hours before now."}{" "}
+          Runs from this page are dry runs: invites are recorded, not sent.
         </p>
         {jobs.length > 0 && (
           <div className="mt-4">
-            <div className="text-xs font-medium text-stone-500">Busiest jobs on the last day of data</div>
+            <div className="text-xs font-medium text-stone-500">Busiest jobs in the demo window (14–15 Dec)</div>
             <div className="mt-1 flex flex-wrap gap-2">
               {jobs.map((j) => (
                 <button
@@ -235,7 +259,17 @@ function Results({ r }: { r: Report }) {
           <Stat label="Shortlisted" value={r.top.length} />
         </div>
         <p className="mt-3 text-xs text-stone-500">
-          Window {fmt(r.window.start)} → {fmt(r.window.trigger)}. {r.window.note}. Scored by {r.model}. Run #{r.run_id}
+          {r.demo ? (
+            <>
+              Demo window {fmt(r.window.start)} → {fmt(r.window.trigger)} (real data from {fmt(r.demo.source_window.start)} →{" "}
+              {fmt(r.demo.source_window.end)}, shifted {r.demo.shift_hours}h). 
+            </>
+          ) : (
+            <>
+              Window {fmt(r.window.start)} → {fmt(r.window.trigger)}.{" "}
+            </>
+          )}
+          {r.window.note}. Scored by {r.model}. Run #{r.run_id}
           {r.dry_run ? " · dry run" : ""}.
         </p>
         {r.note && <p className="mt-2 text-sm font-medium text-amber-700">{r.note}</p>}
