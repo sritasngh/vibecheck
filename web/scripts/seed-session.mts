@@ -9,7 +9,7 @@ config({ path: ".env.local" });
 
 const { createSession } = await import("../src/lib/screening/session");
 const { updateSession } = await import("../src/lib/screening/store");
-const { CRITERIA, MODE_WEIGHTS } = await import("../src/lib/screening/types");
+const { skillsFor, weightOf } = await import("../src/lib/screening/skills");
 
 const args = process.argv.slice(2);
 const opt = (n: string) => {
@@ -30,8 +30,7 @@ const PROFILES = [
 for (let i = 0; i < count; i++) {
   const p = PROFILES[i % PROFILES.length];
   const s = await createSession({ jobId, candidateName: `SEED Candidate ${i + 1}`, mode: "build" });
-  const weights = MODE_WEIGHTS[s.plan.mode];
-  const keys = Object.keys(weights) as (keyof typeof CRITERIA)[];
+  const skills = skillsFor(s.plan.mode);
   const now = new Date();
   await updateSession(s.id, (x) => {
     x.status = "completed";
@@ -49,12 +48,13 @@ for (let i = 0; i < count; i++) {
       recommendationReason: "SEED demo data, not a real evaluation.",
       confidence: p.conf,
       headline: "SEED demo evaluation",
-      rubric: keys.map((k) => ({
-        key: k,
-        criterion: CRITERIA[k].label,
-        weight: weights[k] ?? 0,
+      rubric: skills.map((k) => ({
+        key: k.key,
+        criterion: k.label,
+        weight: weightOf(k, s.plan.mode),
         score: p.score,
         evidence: "SEED demo evidence.",
+        assessed: true,
       })),
       red_flags: [...p.flags],
       critical_red_flag: p.critical,

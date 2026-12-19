@@ -9,5 +9,6 @@
 | 05 | [Build plan](05-build-plan.md) | Parts, owners, status |
 | 06 | [Job matching](06-job-matching.md) | Candidate side: resume → top 15 jobs, scoring weights |
 | 07 | [AI screening round](07-screening.md) | Recruiter + candidate: role-adaptive round, voice orb, counter-questions, scoring |
+| 08 | [Screening deep dive and Q&A](08-screening-deep-dive.md) | How it was built, the 8 skill files, scoring math with a worked example, 32 critical questions with answers |
 
 App setup and code map: [web/README.md](../web/README.md).

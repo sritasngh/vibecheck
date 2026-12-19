@@ -34,7 +34,7 @@ src/app/api/resume      POST multipart resume → profile
 src/app/api/match       POST { profile } or { candidateId }, streams NDJSON progress + result
 src/app/api/candidates  GET, candidate picker
 src/app/candidate       Candidate copilot UI
-src/lib/screening/   AI screening round (full doc: docs/07-screening.md)
+src/lib/screening/   AI screening round (full doc: docs/07-screening.md); skills/ = one file per AI check (docs/08)
   plan.ts            JD → mode (build/design/case/interview), challenge, fixed rubric; cached per job
   session.ts         invited → intro → work → followup → completed; silence rule; auto-evaluate
   interviewer.ts     help assistant + counter-question voice interviewer
