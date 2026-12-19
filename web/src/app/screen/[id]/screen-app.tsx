@@ -276,9 +276,10 @@ function Workspace({
   const [saved, setSaved] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [upload, setUpload] = useState<{ busy: boolean; msg: string | null }>({
+  const [upload, setUpload] = useState<{ busy: boolean; msg: string | null; attached: boolean }>({
     busy: false,
     msg: view.submission?.archive ? "A code archive is already attached." : null,
+    attached: !!view.submission?.archive,
   });
   const fieldsRef = useRef(fields);
   const autoFired = useRef(false);
@@ -302,15 +303,19 @@ function Workspace({
   }, [id]);
 
   async function uploadZip(file: File) {
-    setUpload({ busy: true, msg: null });
+    setUpload((u) => ({ ...u, busy: true, msg: null }));
     const fd = new FormData();
     fd.append("file", file);
     try {
       const res = await fetch(`/api/screening/${id}/archive`, { method: "POST", body: fd });
       const data = await res.json().catch(() => ({}));
-      setUpload({ busy: false, msg: res.ok ? `Uploaded: ${file.name}. We'll read it for your follow-up.` : (data.error ?? "Upload failed") });
+      setUpload((u) => ({
+        busy: false,
+        attached: res.ok || u.attached,
+        msg: res.ok ? `Uploaded: ${file.name}. We'll read it for your follow-up.` : (data.error ?? "Upload failed"),
+      }));
     } catch {
-      setUpload({ busy: false, msg: "Upload failed. Check your connection." });
+      setUpload((u) => ({ ...u, busy: false, msg: "Upload failed. Check your connection." }));
     }
   }
 
@@ -342,7 +347,9 @@ function Workspace({
     }
   }, [left, submit]);
 
-  const missing = challenge.deliverables.filter((d) => d.required && !fields[d.key]?.trim());
+  // In build mode an attached code .zip can stand in for the repo link.
+  const zipCovers = (key: string) => key === "repo_url" && view.plan.mode === "build" && upload.attached;
+  const missing = challenge.deliverables.filter((d) => d.required && !fields[d.key]?.trim() && !zipCovers(d.key));
 
   return (
     <main className="mx-auto grid max-w-7xl gap-6 px-6 py-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_340px]">
